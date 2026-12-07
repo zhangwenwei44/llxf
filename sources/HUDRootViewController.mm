@@ -978,11 +978,11 @@ static CGFloat HUDFixedCapsuleLabelWidth(void)
     UIFont *speedFont = [UIFont monospacedDigitSystemFontOfSize:HUD_FONT_SIZE weight:HUD_FONT_WEIGHT];
     UIFont *quotaFont = [UIFont monospacedDigitSystemFontOfSize:MAX(HUD_FONT_SIZE - 3.0, 6.0) weight:HUD_FONT_WEIGHT];
 
-    NSString *speedSample = (HUD_SHOW_UPLOAD_SPEED ? @"↑ 88.8 MB ↓ 88.8 MB" : @"▼ 88.8 MB/s");
+    NSString *speedSample = (HUD_SHOW_UPLOAD_SPEED ? @"↑ 8.8 MB ↓ 8.8 MB" : @"▼ 8.8 MB/s");
     CGFloat widthText = [speedSample sizeWithAttributes:@{ NSFontAttributeName: speedFont }].width;
     widthText = MAX(widthText, [@"可用 99.96 GB" sizeWithAttributes:@{ NSFontAttributeName: quotaFont }].width);
 
-    return MIN(MAX(ceil(widthText) + 10.0, 46.0), 92.0);
+    return MIN(MAX(ceil(widthText) + 10.0, 40.0), 78.0);
 }
 static BOOL shouldUpdateSpeedLabel;
 static uint64_t prevOutputBytes = 0, prevInputBytes = 0;
@@ -1270,11 +1270,11 @@ static const CACornerMask kCornerMaskAll = kCALayerMinXMinYCorner | kCALayerMaxX
     if (!usesCustomFontSize) {
         BOOL usesLargeFont = [self usesLargeFont];
         HUD_FONT_SIZE = (usesLargeFont ? HUD_MAX_FONT_SIZE : HUD_MIN_FONT_SIZE);
-        [_blurView.layer setCornerRadius:(usesLargeFont ? HUD_MAX_CORNER_RADIUS : HUD_MIN_CORNER_RADIUS)];
+        [_blurView.layer setCornerRadius:2.0];
     } else {
         CGFloat realCustomFontSize = MIN(MAX([self realCustomFontSize], 8), 12);
         HUD_FONT_SIZE = realCustomFontSize;
-        [_blurView.layer setCornerRadius:realCustomFontSize / 2.0];
+        [_blurView.layer setCornerRadius:2.0];
     }
 
     BOOL usesInvertedColor = [self usesInvertedColor];
@@ -1559,8 +1559,10 @@ static const CACornerMask kCornerMaskAll = kCALayerMinXMinYCorner | kCALayerMaxX
     /* Solid-ish dark backing on purpose: with the blur switched off (inverted colour
        mode) or while showing a Wi-Fi name, the capsule used to lose its background
        entirely. This guarantees a pill behind the text in every state. */
-    _blurView.backgroundColor = [UIColor colorWithWhite:0.07 alpha:0.62];
-    _blurView.layer.cornerRadius = HUD_MIN_CORNER_RADIUS;
+    /* Dark-green translucent backing: the pill keeps a frosted glass base, but the
+       solid layer under it is green instead of the previous near-black/blue. */
+    _blurView.backgroundColor = [UIColor colorWithRed:0.06 green:0.30 blue:0.13 alpha:0.58];
+    _blurView.layer.cornerRadius = 2.0;
     _blurView.layer.masksToBounds = YES;
     _blurView.translatesAutoresizingMaskIntoConstraints = NO;
     _containerView = [[ScreenshotInvisibleContainer alloc] initWithContent:_blurView];

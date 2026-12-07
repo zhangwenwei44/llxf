@@ -9,19 +9,6 @@ set -e
 
 VERSION=${1:-1.11.17}
 
-echo "==> Applying source patches"
-if [ -d patches ]; then
-    for p in patches/*.patch; do
-        [ -e "$p" ] || continue
-        echo "    applying $(basename "$p")"
-        # Patches are applied in filename order, so each one sees the tree the
-        # previous one left behind (hud-glass-background first, then
-        # hud-shrink-width). A failure aborts the build instead of silently
-        # shipping an unpatched app.
-        git apply --whitespace=nowarn "$p"
-    done
-fi
-
 echo "==> Building TrollSpeed with Xcode"
 
 xcodebuild clean build archive \
