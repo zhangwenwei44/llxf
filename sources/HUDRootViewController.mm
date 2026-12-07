@@ -942,7 +942,7 @@ static NSString *HUDReadWiFiSSID(void)
 
     /* Light-gray track runs across the whole capsule. The bright green portion
        represents the remaining quota; the uncovered part stays gray. */
-    UIColor *trackColor = [UIColor colorWithWhite:0.82 alpha:0.30];
+    UIColor *trackColor = [UIColor colorWithWhite:0.55 alpha:0.35];
     CGContextSetFillColorWithColor(context, trackColor.CGColor);
     CGContextFillRect(context, bounds);
 
@@ -1106,13 +1106,11 @@ static NSAttributedString *formattedAttributedString(BOOL isFocused)
         
         if (isFocused && gQuotaStore && [gQuotaStore activeHasQuota])
         {
-            BOOL darkQuotaText = [gQuotaStore activeRemainingFraction] > 0.35;
             NSString *quotaString = [NSString stringWithFormat:NSLocalizedString(@"可用 %@", @"formattedQuota"),
                                      formattedQuotaBytes([gQuotaStore activeRemainingBytes])];
             NSAttributedString *quotaLine = [[NSAttributedString alloc] initWithString:quotaString attributes:@{
                 NSFontAttributeName: [UIFont monospacedDigitSystemFontOfSize:MAX(HUD_FONT_SIZE - 3.0, 6.0) weight:HUD_FONT_WEIGHT],
-                NSForegroundColorAttributeName: darkQuotaText ? [UIColor colorWithWhite:0.10 alpha:0.85]
-                                                              : [UIColor colorWithWhite:1.0 alpha:0.72],
+                NSForegroundColorAttributeName: [UIColor colorWithWhite:0.12 alpha:0.85],
             }];
             [mutableString appendAttributedString:attributedLineSeparator];
             [mutableString appendAttributedString:quotaLine];
@@ -1552,15 +1550,14 @@ static const CACornerMask kCornerMaskAll = kCALayerMinXMinYCorner | kCALayerMaxX
         if (!_quotaLiquidView.hidden) {
             _quotaLiquidView.hidden = YES;
         }
-        _speedLabel.textColor = [UIColor whiteColor];
+        _speedLabel.textColor = [UIColor colorWithWhite:0.12 alpha:0.95];
         return;
     }
 
     double fraction = [gQuotaStore activeRemainingFraction];
-    /* On the bright-green portion the white text bleeds; switch to dark ink while
-       plenty of quota remains, and back to white once the tank runs low. */
-    _speedLabel.textColor = (fraction > 0.35) ? [UIColor colorWithWhite:0.10 alpha:0.95]
-                                              : [UIColor whiteColor];
+    /* The opaque gray backing needs dark ink; on the bright-green portion keep a
+       slightly softer dark tone instead of the glaring white text. */
+    _speedLabel.textColor = [UIColor colorWithWhite:0.12 alpha:0.95];
     [_quotaLiquidView setLevel:fraction animated:YES];
 
     if (_quotaLiquidView.hidden) {
@@ -1585,9 +1582,9 @@ static const CACornerMask kCornerMaskAll = kCALayerMinXMinYCorner | kCALayerMaxX
     /* Solid-ish dark backing on purpose: with the blur switched off (inverted colour
        mode) or while showing a Wi-Fi name, the capsule used to lose its background
        entirely. This guarantees a pill behind the text in every state. */
-    /* Light-gray frosted backing: the capsule keeps its dark blur, but the tint
-       layer under it is a neutral gray instead of the previous dark green. */
-    _blurView.backgroundColor = [UIColor colorWithWhite:0.72 alpha:0.34];
+    /* Opaque neutral-gray backing: the pill no longer shows the wallpaper
+       through its gray layer; the liquid tank sits on top of it. */
+    _blurView.backgroundColor = [UIColor colorWithWhite:0.80 alpha:1.0];
     _blurView.layer.cornerRadius = 2.0;
     _blurView.layer.masksToBounds = YES;
     _blurView.translatesAutoresizingMaskIntoConstraints = NO;
@@ -1598,7 +1595,7 @@ static const CACornerMask kCornerMaskAll = kCALayerMinXMinYCorner | kCALayerMaxX
     _speedLabel = [[HUDBackdropLabel alloc] initWithFrame:CGRectZero];
     _speedLabel.numberOfLines = 0;
     _speedLabel.textAlignment = NSTextAlignmentCenter;
-    _speedLabel.textColor = [UIColor whiteColor];
+    _speedLabel.textColor = [UIColor colorWithWhite:0.12 alpha:0.95];
     _speedLabel.font = [UIFont systemFontOfSize:HUD_FONT_SIZE];
     _speedLabel.translatesAutoresizingMaskIntoConstraints = NO;
     [_speedLabel setContentHuggingPriority:UILayoutPriorityDefaultHigh forAxis:UILayoutConstraintAxisVertical];

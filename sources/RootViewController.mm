@@ -118,6 +118,71 @@ static NSString *QuotaTrimmedSSID(NSString *ssid)
     return [ssid stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
 }
 
+static NSString *QuotaDecodeSSIDData(NSData *data)
+{
+    if (![data isKindOfClass:[NSData class]] || data.length == 0) {
+        return nil;
+    }
+    NSString *utf8 = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+    if (utf8.length > 0) {
+        return utf8;
+    }
+    NSString *utf16 = [[NSString alloc] initWithData:data encoding:NSUTF16StringEncoding];
+    return utf16.length > 0 ? utf16 : nil;
+}
+
+/* Enumerate the networks the device has saved (known Wi-Fi), since the sandboxed
+   app cannot scan nearby networks. Both legacy and modern preference locations
+   are read defensively; anything unreadable is skipped rather than crashing. */
+static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
+{
+    NSMutableOrderedSet<NSString *> *set = [NSMutableOrderedSet orderedSet];
+    NSArray<NSString *> *paths = @[
+        @"/private/var/preferences/SystemConfiguration/com.apple.airport.preferences.plist",
+        @"/Library/Preferences/com.apple.wifi.plist"
+    ];
+
+    for (NSString *path in paths) {
+        @try {
+            NSDictionary *dict = [NSDictionary dictionaryWithContentsOfFile:path];
+            if (![dict isKindOfClass:[NSDictionary class]]) {
+                continue;
+            }
+
+            id knownNetworks = [dict objectForKey:@"KnownNetworks"];
+            if ([knownNetworks isKindOfClass:[NSDictionary class]]) {
+                for (id key in knownNetworks) {
+                    id entry = [knownNetworks objectForKey:key];
+                    if (![entry isKindOfClass:[NSDictionary class]]) { continue; }
+                    NSString *ssid = [entry objectForKey:@"SSIDString"];
+                    if (![ssid isKindOfClass:[NSString class]]) {
+                        ssid = QuotaDecodeSSIDData([entry objectForKey:@"SSIDData"]);
+                    }
+                    ssid = QuotaTrimmedSSID(ssid);
+                    if (ssid.length > 0) { [set addObject:ssid]; }
+                }
+            }
+
+            id legacyList = [dict objectForKey:@"List of known networks"];
+            if ([legacyList isKindOfClass:[NSArray class]]) {
+                for (id entry in legacyList) {
+                    if (![entry isKindOfClass:[NSDictionary class]]) { continue; }
+                    NSString *ssid = [entry objectForKey:@"SSIDString"];
+                    if (![ssid isKindOfClass:[NSString class]]) {
+                        ssid = QuotaDecodeSSIDData([entry objectForKey:@"SSIDData"]);
+                    }
+                    ssid = QuotaTrimmedSSID(ssid);
+                    if (ssid.length > 0) { [set addObject:ssid]; }
+                }
+            }
+        } @catch (__unused NSException *exception) {
+            /* ignore an unreadable preference file */
+        }
+    }
+
+    return [set array];
+}
+
 @implementation RootViewController {
     NSMutableDictionary *_userDefaults;
     MainButton *_mainButton;
@@ -968,22 +1033,29 @@ static NSString *QuotaTrimmedSSID(NSString *ssid)
         }]];
     }
 
-    [sheet addAction:[UIAlertAction actionWithTitle:(currentSSID.length > 0 ? [NSString stringWithFormat:@"选择当前 WiFi：%@", currentSSID] : @"选择已连接的 WiFi")
-                                              style:UIAlertActionStyleDefault
-                                            handler:^(UIAlertAction *action) {
-        __strong typeof(weakSelf) strongSelf = weakSelf;
-        NSString *picked = QuotaTrimmedSSID(QuotaReadCurrentWiFiSSID() ?: [quota objectForKey:HUDUserDefaultsKeyCurrentWifiSSID]);
-        if (picked.length == 0) {
-            /* The app cannot enumerate saved networks: send the user to the
-               system Wi-Fi sheet to connect, then come back and pick it here. */
-            NSURL *settingsURL = [NSURL URLWithString:@"App-Prefs:root=WIFI"];
-            if (settingsURL && [[UIApplication sharedApplication] canOpenURL:settingsURL]) {
-                [[UIApplication sharedApplication] openURL:settingsURL options:@{} completionHandler:nil];
-            }
-            return;
+    /* Known/saved Wi-Fi list. Configured networks are already listed above, so
+       here we only offer the remaining saved networks the user can pick from. */
+    NSMutableOrderedSet<NSString *> *candidates = [NSMutableOrderedSet orderedSet];
+    if (currentSSID.length > 0) {
+        [candidates addObject:currentSSID];
+    }
+    for (NSString *saved in QuotaKnownWiFiSSIDs()) {
+        if (![profiles objectForKey:saved]) {
+            [candidates addObject:saved];
         }
-        [strongSelf presentWiFiQuotaEditorForSSID:picked];
-    }]];
+    }
+
+    for (NSString *ssid in candidates) {
+        NSString *title = [ssid isEqualToString:currentSSID]
+            ? [NSString stringWithFormat:@"当前 WiFi：%@", ssid]
+            : ssid;
+        [sheet addAction:[UIAlertAction actionWithTitle:title
+                                                  style:UIAlertActionStyleDefault
+                                                handler:^(UIAlertAction *action) {
+            __strong typeof(weakSelf) strongSelf = weakSelf;
+            [strongSelf presentWiFiQuotaEditorForSSID:ssid];
+        }]];
+    }
 
     [sheet addAction:[UIAlertAction actionWithTitle:@"前往 Wi-Fi 设置页选择"
                                               style:UIAlertActionStyleDefault
