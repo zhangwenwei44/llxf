@@ -7,6 +7,7 @@
 
 #import <notify.h>
 #import <unistd.h>
+#import <dlfcn.h>
 
 #import "HUDHelper.h"
 #import "MainButton.h"
@@ -76,6 +77,45 @@ static NSString *QuotaFormattedBytes(double bytes)
         return [NSString stringWithFormat:@"%.0f MB", bytes / (double)(1ULL << 20)];
     }
     return [NSString stringWithFormat:@"%.0f KB", bytes / (double)(1ULL << 10)];
+}
+
+/* Read the currently connected Wi-Fi SSID through the public CaptiveNetwork
+   API. Anything restricted here simply yields nil and the sheet falls back to
+   the last SSID published by the HUD, instead of crashing the settings page. */
+static NSString *QuotaReadCurrentWiFiSSID(void)
+{
+    @try {
+        typedef CFDictionaryRef (*HUDCopyNetworkInfoFunc)(CFStringRef);
+        static HUDCopyNetworkInfoFunc copyNetworkInfo = NULL;
+        static dispatch_once_t onceToken;
+        dispatch_once(&onceToken, ^{
+            void *captiveHandle = dlopen("/System/Library/Frameworks/CaptiveNetwork.framework/CaptiveNetwork", RTLD_LAZY);
+            if (!captiveHandle) {
+                captiveHandle = dlopen("/System/Library/PrivateFrameworks/CaptiveNetwork.framework/CaptiveNetwork", RTLD_LAZY);
+            }
+            if (captiveHandle) {
+                copyNetworkInfo = (HUDCopyNetworkInfoFunc)dlsym(captiveHandle, "CNCopyCurrentNetworkInfo");
+            }
+        });
+        if (!copyNetworkInfo) {
+            return nil;
+        }
+        CFDictionaryRef info = copyNetworkInfo(CFSTR("en0"));
+        if (!info) {
+            return nil;
+        }
+        id ssid = [(__bridge NSDictionary *)info objectForKey:@"SSID"];
+        NSString *name = [ssid isKindOfClass:[NSString class]] ? [ssid copy] : nil;
+        CFRelease(info);
+        return name;
+    } @catch (__unused NSException *exception) {
+        return nil;
+    }
+}
+
+static NSString *QuotaTrimmedSSID(NSString *ssid)
+{
+    return [ssid stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
 }
 
 @implementation RootViewController {
@@ -802,11 +842,12 @@ static NSString *QuotaFormattedBytes(double bytes)
                                  completion:^(double gigabytes) {
         NSMutableDictionary *dictionary = QuotaLoadDictionary();
         NSMutableDictionary *allProfiles = QuotaMutableWiFiProfiles(dictionary);
+        NSString *profileKey = QuotaTrimmedSSID(ssid);
         if (gigabytes > 0) {
-            [allProfiles setObject:@{ @"total": @(gigabytes * _gQuotaGigabyte), @"used": @(0.0) } forKey:ssid];
+            [allProfiles setObject:@{ @"total": @(gigabytes * _gQuotaGigabyte), @"used": @(0.0) } forKey:profileKey];
             [dictionary setObject:@(YES) forKey:HUDUserDefaultsKeyUsesDataQuota];
         } else {
-            [allProfiles removeObjectForKey:ssid];
+            [allProfiles removeObjectForKey:profileKey];
         }
         [dictionary setObject:allProfiles forKey:HUDUserDefaultsKeyWifiQuotaProfiles];
         QuotaSaveDictionary(dictionary);
@@ -887,8 +928,8 @@ static NSString *QuotaFormattedBytes(double bytes)
     if (![profiles isKindOfClass:[NSDictionary class]]) {
         profiles = @{};
     }
-    NSString *currentSSID = [quota objectForKey:HUDUserDefaultsKeyCurrentWifiSSID];
-    if (![currentSSID isKindOfClass:[NSString class]]) {
+    NSString *currentSSID = QuotaTrimmedSSID(QuotaReadCurrentWiFiSSID() ?: [quota objectForKey:HUDUserDefaultsKeyCurrentWifiSSID]);
+    if (![currentSSID isKindOfClass:[NSString class]] || currentSSID.length == 0) {
         currentSSID = nil;
     }
 
@@ -897,16 +938,6 @@ static NSString *QuotaFormattedBytes(double bytes)
                                                             preferredStyle:UIAlertControllerStyleActionSheet];
 
     __weak typeof(self) weakSelf = self;
-
-    if (currentSSID.length > 0) {
-        NSString *title = [NSString stringWithFormat:@"当前 WiFi：%@", currentSSID];
-        [sheet addAction:[UIAlertAction actionWithTitle:title
-                                                  style:UIAlertActionStyleDefault
-                                                handler:^(UIAlertAction *action) {
-            __strong typeof(weakSelf) strongSelf = weakSelf;
-            [strongSelf presentWiFiQuotaEditorForSSID:currentSSID];
-        }]];
-    }
 
     NSArray *ssids = [[profiles allKeys] sortedArrayUsingSelector:@selector(localizedCaseInsensitiveCompare:)];
     for (NSString *ssid in ssids) {
@@ -937,31 +968,30 @@ static NSString *QuotaFormattedBytes(double bytes)
         }]];
     }
 
-    [sheet addAction:[UIAlertAction actionWithTitle:@"手动输入 WiFi 名称"
+    [sheet addAction:[UIAlertAction actionWithTitle:(currentSSID.length > 0 ? [NSString stringWithFormat:@"选择当前 WiFi：%@", currentSSID] : @"选择已连接的 WiFi")
                                               style:UIAlertActionStyleDefault
                                             handler:^(UIAlertAction *action) {
         __strong typeof(weakSelf) strongSelf = weakSelf;
-        UIViewController *presenter2 = strongSelf.presentedViewController ?: strongSelf;
-        UIAlertController *nameAlert = [UIAlertController alertControllerWithTitle:@"WiFi 名称"
-                                                                           message:@"输入要设置可用流量的 WiFi 名称（区分大小写）"
-                                                                    preferredStyle:UIAlertControllerStyleAlert];
-        [nameAlert addTextFieldWithConfigurationHandler:^(UITextField *textField) {
-            textField.placeholder = @"WiFi 名称";
-            textField.autocapitalizationType = UITextAutocapitalizationTypeNone;
-        }];
-        [nameAlert addAction:[UIAlertAction actionWithTitle:NSLocalizedString(@"Cancel", nil)
-                                                      style:UIAlertActionStyleCancel
-                                                    handler:nil]];
-        [nameAlert addAction:[UIAlertAction actionWithTitle:NSLocalizedString(@"Save", nil)
-                                                      style:UIAlertActionStyleDefault
-                                                    handler:^(UIAlertAction *innerAction) {
-            NSString *name = nameAlert.textFields.firstObject.text ?: @"";
-            if (name.length == 0) {
-                return;
+        NSString *picked = QuotaTrimmedSSID(QuotaReadCurrentWiFiSSID() ?: [quota objectForKey:HUDUserDefaultsKeyCurrentWifiSSID]);
+        if (picked.length == 0) {
+            /* The app cannot enumerate saved networks: send the user to the
+               system Wi-Fi sheet to connect, then come back and pick it here. */
+            NSURL *settingsURL = [NSURL URLWithString:@"App-Prefs:root=WIFI"];
+            if (settingsURL && [[UIApplication sharedApplication] canOpenURL:settingsURL]) {
+                [[UIApplication sharedApplication] openURL:settingsURL options:@{} completionHandler:nil];
             }
-            [strongSelf presentWiFiQuotaEditorForSSID:name];
-        }]];
-        [presenter2 presentViewController:nameAlert animated:YES completion:nil];
+            return;
+        }
+        [strongSelf presentWiFiQuotaEditorForSSID:picked];
+    }]];
+
+    [sheet addAction:[UIAlertAction actionWithTitle:@"前往 Wi-Fi 设置页选择"
+                                              style:UIAlertActionStyleDefault
+                                            handler:^(UIAlertAction *action) {
+        NSURL *settingsURL = [NSURL URLWithString:@"App-Prefs:root=WIFI"];
+        if (settingsURL && [[UIApplication sharedApplication] canOpenURL:settingsURL]) {
+            [[UIApplication sharedApplication] openURL:settingsURL options:@{} completionHandler:nil];
+        }
     }]];
 
     [sheet addAction:[UIAlertAction actionWithTitle:NSLocalizedString(@"Cancel", nil)

@@ -559,6 +559,19 @@ static NSString *HUDReadWiFiSSID(void)
         return ssidKey;
     }
 
+    /* SSID comparison is forgiving: a trailing space or different case entered in
+       the settings page must still match the profile the HUD sees on-device. */
+    if (self.ssid.length > 0) {
+        NSString *needle = [self.ssid stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]].lowercaseString;
+        for (NSString *key in self.wifiProfiles) {
+            id profile = [self.wifiProfiles objectForKey:key];
+            if ([[profile objectForKey:HUD_QUOTA_PROFILE_TOTAL_KEY] doubleValue] > 0.0 &&
+                [[key stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]].lowercaseString isEqualToString:needle]) {
+                return key;
+            }
+        }
+    }
+
     id unknown = [self.wifiProfiles objectForKey:HUD_QUOTA_SSID_UNKNOWN];
     if (unknown && [[unknown objectForKey:HUD_QUOTA_PROFILE_TOTAL_KEY] doubleValue] > 0.0) {
         return HUD_QUOTA_SSID_UNKNOWN;
@@ -1093,11 +1106,13 @@ static NSAttributedString *formattedAttributedString(BOOL isFocused)
         
         if (isFocused && gQuotaStore && [gQuotaStore activeHasQuota])
         {
+            BOOL darkQuotaText = [gQuotaStore activeRemainingFraction] > 0.35;
             NSString *quotaString = [NSString stringWithFormat:NSLocalizedString(@"可用 %@", @"formattedQuota"),
                                      formattedQuotaBytes([gQuotaStore activeRemainingBytes])];
             NSAttributedString *quotaLine = [[NSAttributedString alloc] initWithString:quotaString attributes:@{
                 NSFontAttributeName: [UIFont monospacedDigitSystemFontOfSize:MAX(HUD_FONT_SIZE - 3.0, 6.0) weight:HUD_FONT_WEIGHT],
-                NSForegroundColorAttributeName: [UIColor colorWithWhite:1.0 alpha:0.72],
+                NSForegroundColorAttributeName: darkQuotaText ? [UIColor colorWithWhite:0.10 alpha:0.85]
+                                                              : [UIColor colorWithWhite:1.0 alpha:0.72],
             }];
             [mutableString appendAttributedString:attributedLineSeparator];
             [mutableString appendAttributedString:quotaLine];
@@ -1537,10 +1552,15 @@ static const CACornerMask kCornerMaskAll = kCALayerMinXMinYCorner | kCALayerMaxX
         if (!_quotaLiquidView.hidden) {
             _quotaLiquidView.hidden = YES;
         }
+        _speedLabel.textColor = [UIColor whiteColor];
         return;
     }
 
     double fraction = [gQuotaStore activeRemainingFraction];
+    /* On the bright-green portion the white text bleeds; switch to dark ink while
+       plenty of quota remains, and back to white once the tank runs low. */
+    _speedLabel.textColor = (fraction > 0.35) ? [UIColor colorWithWhite:0.10 alpha:0.95]
+                                              : [UIColor whiteColor];
     [_quotaLiquidView setLevel:fraction animated:YES];
 
     if (_quotaLiquidView.hidden) {
