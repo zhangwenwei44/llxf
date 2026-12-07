@@ -384,7 +384,7 @@ static void saveQuotaDictionary(NSDictionary *dictionary)
     [[NSFileManager defaultManager] setAttributes:attributes ofItemAtPath:(HUD_QUOTA_PLIST_PATH) error:NULL];
 }
 
-static BOOL HUDInterfaceHasIPv4(const char *prefix, size_t prefixLength)
+static BOOL HUDInterfaceIsUp(const char *prefix, size_t prefixLength)
 {
     struct ifaddrs *list = NULL, *ifa;
     if (getifaddrs(&list) == -1) {
@@ -393,31 +393,32 @@ static BOOL HUDInterfaceHasIPv4(const char *prefix, size_t prefixLength)
 
     BOOL found = NO;
     for (ifa = list; ifa != NULL; ifa = ifa->ifa_next) {
-        if (ifa->ifa_name == NULL || ifa->ifa_addr == NULL) {
+        if (ifa->ifa_name == NULL) {
             continue;
         }
         if (strncmp(ifa->ifa_name, prefix, prefixLength) != 0) {
             continue;
         }
-        if (ifa->ifa_addr->sa_family != AF_INET) {
-            continue;
+        if ((ifa->ifa_flags & IFF_UP) && (ifa->ifa_flags & IFF_RUNNING)) {
+            found = YES;
+            break;
         }
-        found = YES;
-        break;
     }
 
     freeifaddrs(list);
     return found;
 }
 
-/* Wi-Fi wins when both Wi-Fi and cellular have an address: that is the interface
-   the system is actually routing traffic through. */
+/* Wi-Fi wins when both Wi-Fi and cellular are up: that is the interface the
+   system is actually routing traffic through. Link-level flags are used instead
+   of an IPv4 check because the sandbox/HUD may not see the address but still
+   sees the interface counters. */
 static HUDNetworkKind HUDCurrentNetworkKind(void)
 {
-    if (HUDInterfaceHasIPv4("en", 2)) {
+    if (HUDInterfaceIsUp("en", 2)) {
         return HUDNetworkKindWiFi;
     }
-    if (HUDInterfaceHasIPv4("pdp_ip", 6)) {
+    if (HUDInterfaceIsUp("pdp_ip", 6)) {
         return HUDNetworkKindCellular;
     }
     return HUDNetworkKindNone;
@@ -448,11 +449,17 @@ static NSString *HUDReadWiFiSSID(void)
 
     NSString *name = nil;
     @try {
-        CFDictionaryRef info = copyNetworkInfo(CFSTR("en0"));
-        if (info) {
+        NSArray<NSString *> *interfaces = @[@"en0", @"en1"];
+        for (NSString *interfaceName in interfaces) {
+            CFDictionaryRef info = copyNetworkInfo((__bridge CFStringRef)interfaceName);
+            if (!info) {
+                continue;
+            }
             id ssid = [(__bridge NSDictionary *)info objectForKey:@"SSID"];
             if ([ssid isKindOfClass:[NSString class]] && [ssid length] > 0) {
                 name = [ssid copy];
+                CFRelease(info);
+                break;
             }
             CFRelease(info);
         }
@@ -460,7 +467,7 @@ static NSString *HUDReadWiFiSSID(void)
         name = nil;
     }
 
-    return name;
+    return [name stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
 }
 
 @interface HUDQuotaStore : NSObject
@@ -599,7 +606,7 @@ static NSString *HUDReadWiFiSSID(void)
 
 - (NSMutableDictionary *)currentWiFiProfile:(BOOL)create
 {
-    if (self.networkKind != HUDNetworkKindWiFi) {
+    if (self.networkKind == HUDNetworkKindCellular) {
         return nil;
     }
     NSString *key = [self resolvedWiFiProfileKey:create];
@@ -680,6 +687,16 @@ static NSString *HUDReadWiFiSSID(void)
     }
     if (self.networkKind == HUDNetworkKindWiFi) {
         return [self activeTotalBytes] > 0.0;
+    }
+    /* If the interface kind cannot be resolved but a Wi-Fi profile exists, do
+       not hide the quota: the counters still arrive on the en* interface. */
+    if (self.networkKind == HUDNetworkKindNone) {
+        for (NSString *key in self.wifiProfiles) {
+            id entry = [self.wifiProfiles objectForKey:key];
+            if ([[entry objectForKey:HUD_QUOTA_PROFILE_TOTAL_KEY] doubleValue] > 0.0) {
+                return YES;
+            }
+        }
     }
     return NO;
 }
