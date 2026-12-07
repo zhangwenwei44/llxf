@@ -100,14 +100,20 @@ static NSString *QuotaReadCurrentWiFiSSID(void)
         if (!copyNetworkInfo) {
             return nil;
         }
-        CFDictionaryRef info = copyNetworkInfo(CFSTR("en0"));
-        if (!info) {
-            return nil;
+        NSArray<NSString *> *interfaces = @[@"en0", @"en1"];
+        for (NSString *interfaceName in interfaces) {
+            CFDictionaryRef info = copyNetworkInfo((__bridge CFStringRef)interfaceName);
+            if (!info) {
+                continue;
+            }
+            id ssid = [(__bridge NSDictionary *)info objectForKey:@"SSID"];
+            NSString *name = [ssid isKindOfClass:[NSString class]] ? [ssid copy] : nil;
+            CFRelease(info);
+            if (name.length > 0) {
+                return QuotaTrimmedSSID(name);
+            }
         }
-        id ssid = [(__bridge NSDictionary *)info objectForKey:@"SSID"];
-        NSString *name = [ssid isKindOfClass:[NSString class]] ? [ssid copy] : nil;
-        CFRelease(info);
-        return name;
+        return nil;
     } @catch (__unused NSException *exception) {
         return nil;
     }
@@ -139,7 +145,9 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
     NSMutableOrderedSet<NSString *> *set = [NSMutableOrderedSet orderedSet];
     NSArray<NSString *> *paths = @[
         @"/private/var/preferences/SystemConfiguration/com.apple.airport.preferences.plist",
-        @"/Library/Preferences/com.apple.wifi.plist"
+        @"/var/preferences/SystemConfiguration/com.apple.airport.preferences.plist",
+        @"/Library/Preferences/com.apple.wifi.plist",
+        @"/var/mobile/Library/Preferences/com.apple.wifi.plist"
     ];
 
     for (NSString *path in paths) {
@@ -257,9 +265,9 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
     self.backgroundView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     self.backgroundView.backgroundColor = [UIColor colorWithDynamicProvider:^UIColor * _Nonnull(UITraitCollection * _Nonnull traitCollection) {
         if ([traitCollection userInterfaceStyle] == UIUserInterfaceStyleDark) {
-            return [UIColor colorWithRed:28/255.0 green:74/255.0 blue:82/255.0 alpha:1.0];  // rgba(28, 74, 82, 1.0)
+            return [UIColor colorWithRed:20/255.0 green:26/255.0 blue:27/255.0 alpha:1.0];
         } else {
-            return [UIColor colorWithRed:26/255.0 green:188/255.0 blue:156/255.0 alpha:1.0];  // rgba(26, 188, 156, 1.0)
+            return [UIColor colorWithRed:34/255.0 green:42/255.0 blue:43/255.0 alpha:1.0];
         }
     }];
     [self.view addSubview:self.backgroundView];
@@ -335,10 +343,13 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
     [_mainButton addTarget:self action:@selector(tapMainButton:) forControlEvents:UIControlEventTouchUpInside];
     if (@available(iOS 15.0, *))
     {
-        UIButtonConfiguration *config = [UIButtonConfiguration tintedButtonConfiguration];
+        UIButtonConfiguration *config = [UIButtonConfiguration filledButtonConfiguration];
+        config.background.backgroundColor = [UIColor whiteColor];
+        config.contentInsets = NSDirectionalEdgeInsetsMake(16.0, 28.0, 16.0, 28.0);
         [config setTitleTextAttributesTransformer:^NSDictionary <NSAttributedStringKey, id> * _Nonnull(NSDictionary <NSAttributedStringKey, id> * _Nonnull textAttributes) {
             NSMutableDictionary *newAttributes = [textAttributes mutableCopy];
-            [newAttributes setObject:[UIFont boldSystemFontOfSize:32.0] forKey:NSFontAttributeName];
+            [newAttributes setObject:[UIFont boldSystemFontOfSize:22.0] forKey:NSFontAttributeName];
+            [newAttributes setObject:[UIColor colorWithWhite:0.12 alpha:1.0] forKey:NSForegroundColorAttributeName];
             return newAttributes;
         }];
         [config setCornerStyle:UIButtonConfigurationCornerStyleLarge];
@@ -346,12 +357,34 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
     }
     else
     {
-        [_mainButton.titleLabel setFont:[UIFont boldSystemFontOfSize:32.0]];
+        [_mainButton.titleLabel setFont:[UIFont boldSystemFontOfSize:22.0]];
+        [_mainButton setBackgroundColor:[UIColor whiteColor]];
+        [_mainButton setTitleColor:[UIColor colorWithWhite:0.12 alpha:1.0] forState:UIControlStateNormal];
     }
     [self.backgroundView addSubview:_mainButton];
 
+    UILabel *titleLabel = [[UILabel alloc] init];
+    titleLabel.text = NSLocalizedString(@"流量悬浮窗", @"Home title");
+    titleLabel.textColor = [UIColor whiteColor];
+    titleLabel.font = [UIFont boldSystemFontOfSize:24.0];
+    titleLabel.textAlignment = NSTextAlignmentCenter;
+    titleLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.backgroundView addSubview:titleLabel];
+
+    UILabel *subtitleLabel = [[UILabel alloc] init];
+    subtitleLabel.text = NSLocalizedString(@"实时网速与配额统计", @"Home subtitle");
+    subtitleLabel.textColor = [UIColor colorWithWhite:1.0 alpha:0.65];
+    subtitleLabel.font = [UIFont systemFontOfSize:14.0];
+    subtitleLabel.textAlignment = NSTextAlignmentCenter;
+    subtitleLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.backgroundView addSubview:subtitleLabel];
+
     [_mainButton setTranslatesAutoresizingMaskIntoConstraints:NO];
     [NSLayoutConstraint activateConstraints:@[
+        [titleLabel.bottomAnchor constraintEqualToAnchor:_mainButton.topAnchor constant:-28.0],
+        [titleLabel.centerXAnchor constraintEqualToAnchor:safeArea.centerXAnchor],
+        [subtitleLabel.topAnchor constraintEqualToAnchor:titleLabel.bottomAnchor constant:8.0],
+        [subtitleLabel.centerXAnchor constraintEqualToAnchor:safeArea.centerXAnchor],
         [_mainButton.centerXAnchor constraintEqualToAnchor:safeArea.centerXAnchor],
         [_mainButton.centerYAnchor constraintEqualToAnchor:self.backgroundView.centerYAnchor],
     ]];
@@ -1056,6 +1089,33 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
             [strongSelf presentWiFiQuotaEditorForSSID:ssid];
         }]];
     }
+
+    [sheet addAction:[UIAlertAction actionWithTitle:@"手动输入 WiFi 名称"
+                                              style:UIAlertActionStyleDefault
+                                            handler:^(UIAlertAction *action) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        UIViewController *presenter2 = strongSelf.presentedViewController ?: strongSelf;
+        UIAlertController *nameAlert = [UIAlertController alertControllerWithTitle:@"WiFi 名称"
+                                                                           message:@"输入要设置可用流量的 WiFi 名称"
+                                                                    preferredStyle:UIAlertControllerStyleAlert];
+        [nameAlert addTextFieldWithConfigurationHandler:^(UITextField *textField) {
+            textField.placeholder = @"WiFi 名称";
+            textField.autocapitalizationType = UITextAutocapitalizationTypeNone;
+        }];
+        [nameAlert addAction:[UIAlertAction actionWithTitle:NSLocalizedString(@"Cancel", nil)
+                                                      style:UIAlertActionStyleCancel
+                                                    handler:nil]];
+        [nameAlert addAction:[UIAlertAction actionWithTitle:NSLocalizedString(@"Save", nil)
+                                                      style:UIAlertActionStyleDefault
+                                                    handler:^(UIAlertAction *innerAction) {
+            NSString *name = QuotaTrimmedSSID(nameAlert.textFields.firstObject.text ?: @"");
+            if (name.length == 0) {
+                return;
+            }
+            [strongSelf presentWiFiQuotaEditorForSSID:name];
+        }]];
+        [presenter2 presentViewController:nameAlert animated:YES completion:nil];
+    }]];
 
     [sheet addAction:[UIAlertAction actionWithTitle:@"前往 Wi-Fi 设置页选择"
                                               style:UIAlertActionStyleDefault

@@ -1110,7 +1110,7 @@ static NSAttributedString *formattedAttributedString(BOOL isFocused)
                                      formattedQuotaBytes([gQuotaStore activeRemainingBytes])];
             NSAttributedString *quotaLine = [[NSAttributedString alloc] initWithString:quotaString attributes:@{
                 NSFontAttributeName: [UIFont monospacedDigitSystemFontOfSize:MAX(HUD_FONT_SIZE - 3.0, 6.0) weight:HUD_FONT_WEIGHT],
-                NSForegroundColorAttributeName: [UIColor colorWithWhite:0.12 alpha:0.85],
+                NSForegroundColorAttributeName: [UIColor colorWithWhite:1.0 alpha:0.72],
             }];
             [mutableString appendAttributedString:attributedLineSeparator];
             [mutableString appendAttributedString:quotaLine];
@@ -1550,14 +1550,14 @@ static const CACornerMask kCornerMaskAll = kCALayerMinXMinYCorner | kCALayerMaxX
         if (!_quotaLiquidView.hidden) {
             _quotaLiquidView.hidden = YES;
         }
-        _speedLabel.textColor = [UIColor colorWithWhite:0.12 alpha:0.95];
+        _speedLabel.textColor = [UIColor whiteColor];
         return;
     }
 
     double fraction = [gQuotaStore activeRemainingFraction];
     /* The opaque gray backing needs dark ink; on the bright-green portion keep a
        slightly softer dark tone instead of the glaring white text. */
-    _speedLabel.textColor = [UIColor colorWithWhite:0.12 alpha:0.95];
+    _speedLabel.textColor = [UIColor whiteColor];
     [_quotaLiquidView setLevel:fraction animated:YES];
 
     if (_quotaLiquidView.hidden) {
@@ -1584,7 +1584,7 @@ static const CACornerMask kCornerMaskAll = kCALayerMinXMinYCorner | kCALayerMaxX
        entirely. This guarantees a pill behind the text in every state. */
     /* Opaque neutral-gray backing: the pill no longer shows the wallpaper
        through its gray layer; the liquid tank sits on top of it. */
-    _blurView.backgroundColor = [UIColor colorWithWhite:0.80 alpha:1.0];
+    _blurView.backgroundColor = [UIColor colorWithWhite:0.28 alpha:1.0];
     _blurView.layer.cornerRadius = 2.0;
     _blurView.layer.masksToBounds = YES;
     _blurView.translatesAutoresizingMaskIntoConstraints = NO;
@@ -1595,7 +1595,7 @@ static const CACornerMask kCornerMaskAll = kCALayerMinXMinYCorner | kCALayerMaxX
     _speedLabel = [[HUDBackdropLabel alloc] initWithFrame:CGRectZero];
     _speedLabel.numberOfLines = 0;
     _speedLabel.textAlignment = NSTextAlignmentCenter;
-    _speedLabel.textColor = [UIColor colorWithWhite:0.12 alpha:0.95];
+    _speedLabel.textColor = [UIColor whiteColor];
     _speedLabel.font = [UIFont systemFontOfSize:HUD_FONT_SIZE];
     _speedLabel.translatesAutoresizingMaskIntoConstraints = NO;
     [_speedLabel setContentHuggingPriority:UILayoutPriorityDefaultHigh forAxis:UILayoutConstraintAxisVertical];
