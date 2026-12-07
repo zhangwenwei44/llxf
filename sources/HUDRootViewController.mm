@@ -927,16 +927,22 @@ static NSString *HUDReadWiFiSSID(void)
         return;
     }
 
-    /* Green tank: the wide part is how much quota is left */
+    /* Light-gray track runs across the whole capsule. The bright green portion
+       represents the remaining quota; the uncovered part stays gray. */
+    UIColor *trackColor = [UIColor colorWithWhite:0.82 alpha:0.30];
+    CGContextSetFillColorWithColor(context, trackColor.CGColor);
+    CGContextFillRect(context, bounds);
+
+    /* Bright green tank: the wide part is how much quota is left */
     UIColor *leftColor;
     UIColor *rightColor;
     if (level <= 0.20) {
         CGFloat pulse = 0.72 + 0.28 * (CGFloat)fabs(sin(self.wavePhase * 1.2));
-        leftColor = [UIColor colorWithRed:0.52 green:1.00 blue:0.56 alpha:pulse];
-        rightColor = [UIColor colorWithRed:0.10 green:0.68 blue:0.26 alpha:pulse];
+        leftColor = [UIColor colorWithRed:0.62 green:1.00 blue:0.55 alpha:pulse];
+        rightColor = [UIColor colorWithRed:0.20 green:0.92 blue:0.30 alpha:pulse];
     } else {
-        leftColor = [UIColor colorWithRed:0.44 green:0.98 blue:0.55 alpha:0.88];
-        rightColor = [UIColor colorWithRed:0.02 green:0.56 blue:0.20 alpha:0.94];
+        leftColor = [UIColor colorWithRed:0.45 green:1.00 blue:0.50 alpha:0.95];
+        rightColor = [UIColor colorWithRed:0.10 green:0.88 blue:0.32 alpha:0.95];
     }
 
     CGContextSaveGState(context);
@@ -960,7 +966,7 @@ static NSString *HUDReadWiFiSSID(void)
         UIBezierPath *surfaceLine = [UIBezierPath bezierPath];
         [surfaceLine moveToPoint:CGPointMake(fillX, 0)];
         [surfaceLine addLineToPoint:CGPointMake(fillX, height)];
-        [[UIColor colorWithWhite:1.0 alpha:0.45] setStroke];
+        [[UIColor colorWithWhite:1.0 alpha:0.35] setStroke];
         surfaceLine.lineWidth = 0.8;
         [surfaceLine stroke];
     }
@@ -1559,9 +1565,9 @@ static const CACornerMask kCornerMaskAll = kCALayerMinXMinYCorner | kCALayerMaxX
     /* Solid-ish dark backing on purpose: with the blur switched off (inverted colour
        mode) or while showing a Wi-Fi name, the capsule used to lose its background
        entirely. This guarantees a pill behind the text in every state. */
-    /* Dark-green translucent backing: the pill keeps a frosted glass base, but the
-       solid layer under it is green instead of the previous near-black/blue. */
-    _blurView.backgroundColor = [UIColor colorWithRed:0.06 green:0.30 blue:0.13 alpha:0.58];
+    /* Light-gray frosted backing: the capsule keeps its dark blur, but the tint
+       layer under it is a neutral gray instead of the previous dark green. */
+    _blurView.backgroundColor = [UIColor colorWithWhite:0.72 alpha:0.34];
     _blurView.layer.cornerRadius = 2.0;
     _blurView.layer.masksToBounds = YES;
     _blurView.translatesAutoresizingMaskIntoConstraints = NO;

@@ -854,7 +854,7 @@ static NSString *QuotaFormattedBytes(double bytes)
         __strong typeof(weakSelf) strongSelf2 = weakSelf;
         [strongSelf2 refreshPresentedSettingsController:presenter];
     }]];
-    [sheet addAction:[UIAlertAction actionWithTitle:@"删除这个 WiFi"
+    [sheet addAction:[UIAlertAction actionWithTitle:@"移除设置用量"
                                               style:UIAlertActionStyleDestructive
                                             handler:^(UIAlertAction *action) {
         NSMutableDictionary *dictionary = QuotaLoadDictionary();
@@ -922,6 +922,18 @@ static NSString *QuotaFormattedBytes(double bytes)
                                                 handler:^(UIAlertAction *action) {
             __strong typeof(weakSelf) strongSelf = weakSelf;
             [strongSelf presentWiFiProfileActionsForSSID:ssid];
+        }]];
+        [sheet addAction:[UIAlertAction actionWithTitle:[NSString stringWithFormat:@"移除「%@」用量", ssid]
+                                                  style:UIAlertActionStyleDestructive
+                                                handler:^(UIAlertAction *action) {
+            NSMutableDictionary *dictionary = QuotaLoadDictionary();
+            NSMutableDictionary *allProfiles = QuotaMutableWiFiProfiles(dictionary);
+            [allProfiles removeObjectForKey:ssid];
+            [dictionary setObject:allProfiles forKey:HUDUserDefaultsKeyWifiQuotaProfiles];
+            QuotaSaveDictionary(dictionary);
+            notify_post(NOTIFY_RELOAD_HUD);
+            __strong typeof(weakSelf) strongSelf3 = weakSelf;
+            [strongSelf3 refreshPresentedSettingsController:presenter];
         }]];
     }
 
