@@ -110,7 +110,7 @@ static NSString *QuotaReadCurrentWiFiSSID(void)
             NSString *name = [ssid isKindOfClass:[NSString class]] ? [ssid copy] : nil;
             CFRelease(info);
             if (name.length > 0) {
-                return QuotaTrimmedSSID(name);
+                return [name stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
             }
         }
         return nil;
