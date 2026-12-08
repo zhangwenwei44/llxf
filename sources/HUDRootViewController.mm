@@ -1172,15 +1172,9 @@ static HUDQuotaStore *gQuotaStore = nil;
    tight around the real strings this configuration can show — no spare room. */
 static CGFloat HUDFixedCapsuleLabelWidth(void)
 {
-    UIFont *speedFont = [UIFont monospacedDigitSystemFontOfSize:HUD_FONT_SIZE weight:HUD_FONT_WEIGHT];
-    UIFont *quotaFont = [UIFont monospacedDigitSystemFontOfSize:MAX(HUD_FONT_SIZE - 3.0, 6.0) weight:HUD_FONT_WEIGHT];
-
-    NSString *speedSample = (HUD_SHOW_UPLOAD_SPEED ? @"上传 8.8KB\t下载 8.8KB" : @"下载 8.8KB");
-    CGFloat widthText = [speedSample sizeWithAttributes:@{ NSFontAttributeName: speedFont }].width;
-    widthText = MAX(widthText, [@"可用 99.96 GB" sizeWithAttributes:@{ NSFontAttributeName: quotaFont }].width);
-    widthText = MAX(widthText, [@"已用 999 GB" sizeWithAttributes:@{ NSFontAttributeName: quotaFont }].width);
-
-    return MIN(MAX(ceil(widthText) + 8.0, 44.0), 104.0);
+    /* Fixed capsule width: the pill size no longer grows or shrinks with the
+       length of the current speed/quota readout. */
+    return 100.0;
 }
 static BOOL shouldUpdateSpeedLabel;
 static uint64_t prevOutputBytes = 0, prevInputBytes = 0;
@@ -1255,7 +1249,7 @@ static NSAttributedString *formattedAttributedString(BOOL isFocused)
             NSString *usedText = [NSString stringWithFormat:@"已用 %@", formattedQuotaBytes([gQuotaStore activeUsedBytes])];
             [mutableString appendAttributedString:[[NSAttributedString alloc] initWithString:usedText attributes:@{
                 NSFontAttributeName: [UIFont monospacedDigitSystemFontOfSize:MAX(HUD_FONT_SIZE - 3.0, 6.0) weight:HUD_FONT_WEIGHT],
-                NSForegroundColorAttributeName: [UIColor colorWithWhite:0.92 alpha:1.0]
+                NSForegroundColorAttributeName: [UIColor colorWithWhite:0.82 alpha:1.0]
             }]];
             if (isFocused && [gQuotaStore activeHasQuota])
             {
@@ -1264,7 +1258,7 @@ static NSAttributedString *formattedAttributedString(BOOL isFocused)
                                          formattedQuotaBytes([gQuotaStore activeRemainingBytes])];
                 [mutableString appendAttributedString:[[NSAttributedString alloc] initWithString:quotaString attributes:@{
                     NSFontAttributeName: [UIFont monospacedDigitSystemFontOfSize:MAX(HUD_FONT_SIZE - 3.0, 6.0) weight:HUD_FONT_WEIGHT],
-                    NSForegroundColorAttributeName: [UIColor colorWithWhite:0.92 alpha:1.0]
+                    NSForegroundColorAttributeName: [UIColor colorWithWhite:0.82 alpha:1.0]
                 }]];
             }
             return mutableString;
@@ -1316,7 +1310,7 @@ static NSAttributedString *formattedAttributedString(BOOL isFocused)
                                      formattedQuotaBytes([gQuotaStore activeRemainingBytes])];
             NSAttributedString *quotaLine = [[NSAttributedString alloc] initWithString:quotaString attributes:@{
                 NSFontAttributeName: [UIFont monospacedDigitSystemFontOfSize:MAX(HUD_FONT_SIZE - 3.0, 6.0) weight:HUD_FONT_WEIGHT],
-                NSForegroundColorAttributeName: [UIColor colorWithWhite:0.92 alpha:1.0],
+                NSForegroundColorAttributeName: [UIColor colorWithWhite:0.82 alpha:1.0],
             }];
             [mutableString appendAttributedString:attributedLineSeparator];
             [mutableString appendAttributedString:quotaLine];
@@ -1761,14 +1755,14 @@ static const CACornerMask kCornerMaskAll = kCALayerMinXMinYCorner | kCALayerMaxX
         if (!_quotaLiquidView.hidden) {
             _quotaLiquidView.hidden = YES;
         }
-        _speedLabel.textColor = [UIColor colorWithWhite:0.92 alpha:1.0];
+        _speedLabel.textColor = [UIColor colorWithWhite:0.82 alpha:1.0];
         return;
     }
 
     double fraction = [gQuotaStore activeRemainingFraction];
     /* The opaque gray backing needs dark ink; on the bright-green portion keep a
        slightly softer dark tone instead of the glaring white text. */
-    _speedLabel.textColor = [UIColor colorWithWhite:0.92 alpha:1.0];
+    _speedLabel.textColor = [UIColor colorWithWhite:0.82 alpha:1.0];
     [_quotaLiquidView setLevel:fraction animated:YES];
 
     if (_quotaLiquidView.hidden) {
@@ -1806,7 +1800,7 @@ static const CACornerMask kCornerMaskAll = kCALayerMinXMinYCorner | kCALayerMaxX
     _speedLabel = [[HUDBackdropLabel alloc] initWithFrame:CGRectZero];
     _speedLabel.numberOfLines = 0;
     _speedLabel.textAlignment = NSTextAlignmentCenter;
-    _speedLabel.textColor = [UIColor colorWithWhite:0.92 alpha:1.0];
+    _speedLabel.textColor = [UIColor colorWithWhite:0.82 alpha:1.0];
     _speedLabel.font = [UIFont systemFontOfSize:HUD_FONT_SIZE];
     _speedLabel.translatesAutoresizingMaskIntoConstraints = NO;
     [_speedLabel setContentHuggingPriority:UILayoutPriorityDefaultHigh forAxis:UILayoutConstraintAxisVertical];

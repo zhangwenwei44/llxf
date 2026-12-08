@@ -925,19 +925,8 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
 }
 
 - (void)motionEnded:(UIEventSubtype)motion withEvent:(UIEvent *)event {
-    if (motion == UIEventSubtypeMotionShake) {
-        UIAlertController *alertController = [UIAlertController alertControllerWithTitle:NSLocalizedString(@"Developer Area", nil) message:NSLocalizedString(@"Choose an action below.", nil) preferredStyle:UIAlertControllerStyleAlert];
-        [alertController addAction:[UIAlertAction actionWithTitle:NSLocalizedString(@"Dismiss", nil) style:UIAlertActionStyleCancel handler:nil]];
-        [alertController addAction:[UIAlertAction actionWithTitle:NSLocalizedString(@"Reset Settings", nil) style:UIAlertActionStyleDefault handler:^(UIAlertAction * _Nonnull action) {
-            [self resetUserDefaults];
-        }]];
-#if DEBUG && !NO_TROLL
-        [alertController addAction:[UIAlertAction actionWithTitle:NSLocalizedString(@"Memory Pressure", nil) style:UIAlertActionStyleDestructive handler:^(UIAlertAction * _Nonnull action) {
-            SimulateMemoryPressure();
-        }]];
-#endif
-        [self presentViewController:alertController animated:YES completion:nil];
-    }
+    /* The shake-driven developer alert is removed on purpose: shaking the app
+       must not bring up the debug panel anymore. */
 }
 
 - (void)resetUserDefaults
@@ -1291,6 +1280,18 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
     if ([key isEqualToString:HUDUserDefaultsKeyResetAllDataQuotaUsage])
     {
         [self presentDataQuotaResetConfirmation];
+        return;
+    }
+
+    if ([key isEqualToString:@"clearAllData"])
+    {
+        [self presentClearAllDataConfirmation];
+        return;
+    }
+
+    if ([key isEqualToString:HUDUserDefaultsKeyUsesBitrate])
+    {
+        [self presentBitrateChooser];
         return;
     }
 
@@ -1835,6 +1836,64 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
         __strong typeof(weakSelf) strongSelf = weakSelf;
         [strongSelf refreshPresentedSettingsController:presenter];
     }]];
+
+    [presenter presentViewController:alertController animated:YES completion:nil];
+}
+
+- (void)presentClearAllDataConfirmation
+{
+    UIViewController *presenter = self.presentedViewController ?: self;
+
+    UIAlertController *alertController = [UIAlertController alertControllerWithTitle:@"清空全部数据？"
+                                                                             message:@"将删除 4G/WiFi 配额、已用量与全部 WiFi 设置，此操作不可恢复。"
+                                                                      preferredStyle:UIAlertControllerStyleAlert];
+
+    __weak typeof(self) weakSelf = self;
+
+    [alertController addAction:[UIAlertAction actionWithTitle:NSLocalizedString(@"Cancel", nil)
+                                                        style:UIAlertActionStyleCancel
+                                                      handler:nil]];
+    [alertController addAction:[UIAlertAction actionWithTitle:@"清空"
+                                                        style:UIAlertActionStyleDestructive
+                                                      handler:^(UIAlertAction *action) {
+        NSMutableDictionary *empty = [NSMutableDictionary dictionary];
+        [empty setObject:@(NO) forKey:HUDUserDefaultsKeyUsesDataQuota];
+        QuotaSaveDictionary(empty);
+        notify_post(NOTIFY_RELOAD_HUD);
+
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        [strongSelf refreshPresentedSettingsController:presenter];
+    }]];
+
+    [presenter presentViewController:alertController animated:YES completion:nil];
+}
+
+- (void)presentBitrateChooser
+{
+    UIViewController *presenter = self.presentedViewController ?: self;
+    BOOL bitrate = [self usesBitrate];
+
+    UIAlertController *alertController = [UIAlertController alertControllerWithTitle:@"单位"
+                                                                             message:nil
+                                                                      preferredStyle:UIAlertControllerStyleActionSheet];
+
+    __weak typeof(self) weakSelf = self;
+
+    [alertController addAction:[UIAlertAction actionWithTitle:(bitrate ? @"✓ b/s" : @"b/s")
+                                                        style:UIAlertActionStyleDefault
+                                                      handler:^(UIAlertAction *action) {
+        [weakSelf setUsesBitrate:YES];
+        [weakSelf refreshPresentedSettingsController:presenter];
+    }]];
+    [alertController addAction:[UIAlertAction actionWithTitle:(!bitrate ? @"✓ B/s" : @"B/s")
+                                                        style:UIAlertActionStyleDefault
+                                                      handler:^(UIAlertAction *action) {
+        [weakSelf setUsesBitrate:NO];
+        [weakSelf refreshPresentedSettingsController:presenter];
+    }]];
+    [alertController addAction:[UIAlertAction actionWithTitle:NSLocalizedString(@"Cancel", nil)
+                                                        style:UIAlertActionStyleCancel
+                                                      handler:nil]];
 
     [presenter presentViewController:alertController animated:YES completion:nil];
 }

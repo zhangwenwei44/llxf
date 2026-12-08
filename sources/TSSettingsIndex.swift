@@ -89,6 +89,7 @@ enum TSSettingsIndex: Int, CaseIterable {
     case cellularQuotaTotalBytes
     case wifiQuotaManage
     case resetDataQuotaUsage
+    case clearAllData
     case freePosition
     case passthroughMode
     case keepInPlace
@@ -102,7 +103,7 @@ enum TSSettingsIndex: Int, CaseIterable {
 
     var isSwitch: Bool {
         switch self {
-        case .cellularQuotaTotalBytes, .wifiQuotaManage, .resetDataQuotaUsage:
+        case .cellularQuotaTotalBytes, .wifiQuotaManage, .resetDataQuotaUsage, .clearAllData, .usesBitrate:
             return false
         default:
             return true
@@ -139,6 +140,8 @@ enum TSSettingsIndex: Int, CaseIterable {
             return "wifiQuotaManage"
         case .resetDataQuotaUsage:
             return HUDUserDefaultsKeyResetAllDataQuotaUsage
+        case .clearAllData:
+            return "clearAllData"
         case .freePosition:
             return "freePosition"
         }
@@ -174,6 +177,8 @@ enum TSSettingsIndex: Int, CaseIterable {
             return "WiFi 可用流量"
         case .resetDataQuotaUsage:
             return "清零全部用量"
+        case .clearAllData:
+            return "清空全部数据"
         case .freePosition:
             return "自由位置"
         }
@@ -217,6 +222,8 @@ enum TSSettingsIndex: Int, CaseIterable {
             return count > 0 ? "\(count) 个 WiFi 已设置" : "未设置"
         case .resetDataQuotaUsage:
             return HUDQuotaInfo.formatted(HUDQuotaInfo.cellularUsedBytes)
+        case .clearAllData:
+            return "删除 4G/WiFi 配额与全部 WiFi 设置"
         case .freePosition:
             return highlighted ? "已开启" : "关闭"
         }
