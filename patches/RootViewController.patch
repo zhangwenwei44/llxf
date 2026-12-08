@@ -1,5 +1,5 @@
 diff --git a/sources/RootViewController.mm b/sources/RootViewController.mm
-index b7301bf..ed38c4f 100644
+index b7301bf..d415aa9 100644
 --- a/sources/RootViewController.mm
 +++ b/sources/RootViewController.mm
 @@ -97,6 +97,42 @@ static NSMutableDictionary *QuotaMutableWiFiProfiles(NSMutableDictionary *dictio
@@ -15,19 +15,19 @@ index b7301bf..ed38c4f 100644
 +static NSArray<UIColor *> *AppLiquidColorPair(NSInteger index)
 +{
 +    switch (index) {
-+        case 1: return @[ [UIColor colorWithRed:0.45 green:0.78 blue:1.00 alpha:1.00],
-+                          [UIColor colorWithRed:0.16 green:0.48 blue:0.95 alpha:1.00] ];
-+        case 2: return @[ [UIColor colorWithRed:0.78 green:0.60 blue:1.00 alpha:1.00],
-+                          [UIColor colorWithRed:0.50 green:0.28 blue:0.92 alpha:1.00] ];
-+        case 3: return @[ [UIColor colorWithRed:1.00 green:0.78 blue:0.42 alpha:1.00],
-+                          [UIColor colorWithRed:0.95 green:0.48 blue:0.16 alpha:1.00] ];
-+        case 4: return @[ [UIColor colorWithRed:1.00 green:0.55 blue:0.62 alpha:1.00],
-+                          [UIColor colorWithRed:0.92 green:0.20 blue:0.38 alpha:1.00] ];
-+        case 5: return @[ [UIColor colorWithRed:0.40 green:0.95 blue:0.90 alpha:1.00],
-+                          [UIColor colorWithRed:0.12 green:0.70 blue:0.72 alpha:1.00] ];
++        case 1: return @[ [UIColor colorWithRed:0.45 green:0.78 blue:1.00 alpha:1.0],
++                          [UIColor colorWithRed:0.16 green:0.48 blue:0.95 alpha:1.0] ];
++        case 2: return @[ [UIColor colorWithRed:0.78 green:0.60 blue:1.00 alpha:1.0],
++                          [UIColor colorWithRed:0.50 green:0.28 blue:0.92 alpha:1.0] ];
++        case 3: return @[ [UIColor colorWithRed:1.00 green:0.78 blue:0.42 alpha:1.0],
++                          [UIColor colorWithRed:0.95 green:0.48 blue:0.16 alpha:1.0] ];
++        case 4: return @[ [UIColor colorWithRed:1.00 green:0.55 blue:0.62 alpha:1.0],
++                          [UIColor colorWithRed:0.92 green:0.20 blue:0.38 alpha:1.0] ];
++        case 5: return @[ [UIColor colorWithRed:0.40 green:0.95 blue:0.90 alpha:1.0],
++                          [UIColor colorWithRed:0.12 green:0.70 blue:0.72 alpha:1.0] ];
 +        case 0:
-+        default: return @[ [UIColor colorWithRed:0.22 green:0.92 blue:0.52 alpha:1.00],
-+                           [UIColor colorWithRed:0.03 green:0.60 blue:0.34 alpha:1.00] ];
++        default: return @[ [UIColor colorWithRed:0.22 green:0.92 blue:0.52 alpha:1.0],
++                           [UIColor colorWithRed:0.03 green:0.60 blue:0.34 alpha:1.0] ];
 +    }
 +}
 +
@@ -45,7 +45,21 @@ index b7301bf..ed38c4f 100644
  static NSString *QuotaFormattedBytes(double bytes)
  {
      if (bytes <= 0) {
-@@ -433,9 +469,12 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
+@@ -417,8 +453,11 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
+         CGFloat y = baseY
+                   + sinf((float)(x / 24.0 + self.phase)) * amp
+                   + sinf((float)(x / 9.0 - self.phase * 1.35)) * amp * 0.45;
+-        /* Tilting the phone slants the surface, as real liquid would. */
+-        y += self.tilt * amp * 1.8 * ((x / w) - 0.5) * 2.0;
++        /* Tilting the phone slants the surface, as real liquid would. The slope
++           is scaled to the card height so the left/right lift reads clearly on
++           the large home cards, and it stays in effect even when the phone is not
++           being shaken. */
++        y += self.tilt * h * 0.16 * ((x / w) - 0.5) * 2.0;
+         [path addLineToPoint:CGPointMake(x, y)];
+     }
+ 
+@@ -433,9 +472,12 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
      CGContextSaveGState(context);
      [path addClip];
  
@@ -60,7 +74,18 @@ index b7301bf..ed38c4f 100644
          (CGFloat[]){ 0.0, 1.0 });
      CGContextDrawLinearGradient(context, gradient, CGPointMake(0, baseY), CGPointMake(0, h), 0);
      CGGradientRelease(gradient);
-@@ -1075,6 +1114,60 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
+@@ -575,8 +617,8 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
+ 
+     self.fillView.displayedLevel = self.displayedLevel;
+     self.fillView.phase = self.phase;
+-    self.fillView.amplitude = 1.4 + shake * 9.0;
+-    self.fillView.tilt = self.tilt * (0.35 + shake);
++    self.fillView.amplitude = 3.2 + shake * 7.0;
++    self.fillView.tilt = self.tilt;
+     [self.fillView setNeedsDisplay];
+ }
+ 
+@@ -1075,6 +1117,60 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
      [self saveUserDefaults];
  }
  
@@ -121,7 +146,7 @@ index b7301bf..ed38c4f 100644
  - (BOOL)usesRotation
  {
      [self loadUserDefaults:NO];
-@@ -1295,6 +1388,36 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
+@@ -1295,6 +1391,36 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
          return;
      }
  
@@ -158,7 +183,7 @@ index b7301bf..ed38c4f 100644
      if ([key isEqualToString:@"freePosition"])
      {
          HUDPresetPosition selectedMode = [self selectedModeForCurrentOrientation];
-@@ -1898,6 +2021,148 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
+@@ -1898,6 +2024,148 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
      [presenter presentViewController:alertController animated:YES completion:nil];
  }
  
