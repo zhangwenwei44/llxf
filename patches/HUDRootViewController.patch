@@ -1,11 +1,19 @@
 diff --git a/sources/HUDRootViewController.mm b/sources/HUDRootViewController.mm
-index 7fdddaa..ed986d8 100644
+index 7fdddaa..ca9c3d7 100644
 --- a/sources/HUDRootViewController.mm
 +++ b/sources/HUDRootViewController.mm
-@@ -121,6 +121,38 @@ static uint8_t HUD_SHOW_SECOND_SPEED_IN_NEW_LINE = 0;
- static const char *HUD_UPLOAD_PREFIX = "上传";
- static const char *HUD_DOWNLOAD_PREFIX = "下载";
- 
+@@ -118,8 +118,43 @@ static uint8_t HUD_SHOW_UPLOAD_SPEED = 1;
+ static uint8_t HUD_SHOW_DOWNLOAD_SPEED = 1;
+ static uint8_t HUD_SHOW_DOWNLOAD_SPEED_FIRST = 1;
+ static uint8_t HUD_SHOW_SECOND_SPEED_IN_NEW_LINE = 0;
+-static const char *HUD_UPLOAD_PREFIX = "上传";
+-static const char *HUD_DOWNLOAD_PREFIX = "下载";
++/* Arrow prefixes; the two glyphs are picked in reloadUserDefaults from the
++   usesArrowPrefixes setting (YES = ↑↓, NO = ▲▼). The old 上传/下载 text was
++   retired because the prefix setting never fed back into this rendering. */
++static const char *HUD_UPLOAD_PREFIX = "↑";
++static const char *HUD_DOWNLOAD_PREFIX = "↓";
++
 +/* Liquid tank color presets: index -> (left, right) gradient pair. Index 0 is the
 +   legacy emerald green; the rest are the user-selectable custom colors. */
 +static NSArray<UIColor *> *HUDLiquidColorPair(NSInteger index)
@@ -37,11 +45,10 @@ index 7fdddaa..ed986d8 100644
 +        default: return 9.5;
 +    }
 +}
-+
+ 
  typedef struct {
      uint64_t inputBytes;
-     uint64_t outputBytes;
-@@ -560,6 +592,7 @@ static NSString *HUDReadWiFiSSID(void)
+@@ -560,6 +595,7 @@ static NSString *HUDReadWiFiSSID(void)
  @property (nonatomic, assign) BOOL enabled;
  @property (nonatomic, assign) HUDNetworkKind networkKind;
  @property (nonatomic, copy) NSString *ssid;
@@ -49,7 +56,7 @@ index 7fdddaa..ed986d8 100644
  @property (nonatomic, strong) NSMutableDictionary *wifiProfiles;
  @property (nonatomic, assign) double cellularTotalBytes;
  @property (nonatomic, assign) double cellularUsedBytes;
-@@ -623,6 +656,9 @@ static NSString *HUDReadWiFiSSID(void)
+@@ -623,6 +659,9 @@ static NSString *HUDReadWiFiSSID(void)
      NSDictionary *profiles = [dictionary objectForKey:HUDUserDefaultsKeyWifiQuotaProfiles];
      self.wifiProfiles = [profiles isKindOfClass:[NSDictionary class]] ? [profiles mutableCopy] : [NSMutableDictionary dictionary];
  
@@ -59,7 +66,7 @@ index 7fdddaa..ed986d8 100644
      self.wifiLastRawBytes = 0.0;
      self.needsPersist = NO;
  
-@@ -901,7 +937,7 @@ static NSString *HUDReadWiFiSSID(void)
+@@ -901,7 +940,7 @@ static NSString *HUDReadWiFiSSID(void)
  - (NSString *)activeNetworkName
  {
      if ([self activeWiFiTotalBytes] > 0.0) {
@@ -68,7 +75,7 @@ index 7fdddaa..ed986d8 100644
      }
      if (self.cellularTotalBytes > 0) {
          return @"4G网络";
-@@ -970,6 +1006,7 @@ static NSString *HUDReadWiFiSSID(void)
+@@ -970,6 +1009,7 @@ static NSString *HUDReadWiFiSSID(void)
  @property (nonatomic, assign) double level;
  @property (nonatomic, assign) double displayedLevel;
  @property (nonatomic, assign) CGFloat wavePhase;
@@ -76,7 +83,7 @@ index 7fdddaa..ed986d8 100644
  
  - (void)setLevel:(double)level animated:(BOOL)animated;
  - (void)stepAnimation;
-@@ -1124,16 +1161,19 @@ static NSString *HUDReadWiFiSSID(void)
+@@ -1124,16 +1164,19 @@ static NSString *HUDReadWiFiSSID(void)
      CGContextSetFillColorWithColor(context, trackColor.CGColor);
      CGContextFillRect(context, bounds);
  
@@ -101,19 +108,57 @@ index 7fdddaa..ed986d8 100644
      }
  
      CGContextSaveGState(context);
-@@ -1173,8 +1213,9 @@ static HUDQuotaStore *gQuotaStore = nil;
+@@ -1173,8 +1216,9 @@ static HUDQuotaStore *gQuotaStore = nil;
  static CGFloat HUDFixedCapsuleLabelWidth(void)
  {
      /* Fixed capsule width: the pill size no longer grows or shrinks with the
 -       length of the current speed/quota readout. */
 -    return 100.0;
-+       length of the current speed/quota readout. Kept compact so it does not
-+       stretch across the screen. */
-+    return 84.0;
++       length of the current speed/quota readout, the font size mode, or the
++       network name. Held compact so it does not stretch across the screen. */
++    return 70.0;
  }
  static BOOL shouldUpdateSpeedLabel;
  static uint64_t prevOutputBytes = 0, prevInputBytes = 0;
-@@ -1487,8 +1528,7 @@ static const CACornerMask kCornerMaskAll = kCALayerMinXMinYCorner | kCALayerMaxX
+@@ -1248,7 +1292,7 @@ static NSAttributedString *formattedAttributedString(BOOL isFocused)
+                 doubled/fuzzy label). */
+             NSString *usedText = [NSString stringWithFormat:@"已用 %@", formattedQuotaBytes([gQuotaStore activeUsedBytes])];
+             [mutableString appendAttributedString:[[NSAttributedString alloc] initWithString:usedText attributes:@{
+-                NSFontAttributeName: [UIFont monospacedDigitSystemFontOfSize:MAX(HUD_FONT_SIZE - 3.0, 6.0) weight:HUD_FONT_WEIGHT],
++                NSFontAttributeName: [UIFont monospacedDigitSystemFontOfSize:HUD_FONT_SIZE weight:HUD_FONT_WEIGHT],
+                 NSForegroundColorAttributeName: [UIColor colorWithWhite:0.82 alpha:1.0]
+             }]];
+             if (isFocused && [gQuotaStore activeHasQuota])
+@@ -1257,7 +1301,7 @@ static NSAttributedString *formattedAttributedString(BOOL isFocused)
+                 NSString *quotaString = [NSString stringWithFormat:NSLocalizedString(@"可用 %@", @"formattedQuota"),
+                                          formattedQuotaBytes([gQuotaStore activeRemainingBytes])];
+                 [mutableString appendAttributedString:[[NSAttributedString alloc] initWithString:quotaString attributes:@{
+-                    NSFontAttributeName: [UIFont monospacedDigitSystemFontOfSize:MAX(HUD_FONT_SIZE - 3.0, 6.0) weight:HUD_FONT_WEIGHT],
++                    NSFontAttributeName: [UIFont monospacedDigitSystemFontOfSize:HUD_FONT_SIZE weight:HUD_FONT_WEIGHT],
+                     NSForegroundColorAttributeName: [UIColor colorWithWhite:0.82 alpha:1.0]
+                 }]];
+             }
+@@ -1309,7 +1353,7 @@ static NSAttributedString *formattedAttributedString(BOOL isFocused)
+             NSString *quotaString = [NSString stringWithFormat:NSLocalizedString(@"可用 %@", @"formattedQuota"),
+                                      formattedQuotaBytes([gQuotaStore activeRemainingBytes])];
+             NSAttributedString *quotaLine = [[NSAttributedString alloc] initWithString:quotaString attributes:@{
+-                NSFontAttributeName: [UIFont monospacedDigitSystemFontOfSize:MAX(HUD_FONT_SIZE - 3.0, 6.0) weight:HUD_FONT_WEIGHT],
++                NSFontAttributeName: [UIFont monospacedDigitSystemFontOfSize:HUD_FONT_SIZE weight:HUD_FONT_WEIGHT],
+                 NSForegroundColorAttributeName: [UIColor colorWithWhite:0.82 alpha:1.0],
+             }];
+             [mutableString appendAttributedString:attributedLineSeparator];
+@@ -1481,14 +1525,15 @@ static const CACornerMask kCornerMaskAll = kCALayerMinXMinYCorner | kCALayerMaxX
+     BOOL usesBitrate = [self usesBitrate];
+     HUD_DATA_UNIT = usesBitrate;
+ 
+-    /* Text prefixes instead of arrows: 上传 / 下载 read better on a Chinese UI. */
+-    HUD_UPLOAD_PREFIX = "上传";
+-    HUD_DOWNLOAD_PREFIX = "下载";
++    /* Prefix arrows: ↑↓ when the user picked the up/down style, ▲▼ otherwise.
++       Reading the setting here makes the prefix chooser actually reflect on the HUD. */
++    BOOL usesArrowPrefixes = [self usesArrowPrefixes];
++    HUD_UPLOAD_PREFIX = usesArrowPrefixes ? "↑" : "▲";
++    HUD_DOWNLOAD_PREFIX = usesArrowPrefixes ? "↓" : "▼";
  
      BOOL usesCustomFontSize = [self usesCustomFontSize];
      if (!usesCustomFontSize) {
@@ -123,7 +168,7 @@ index 7fdddaa..ed986d8 100644
          [_blurView.layer setCornerRadius:2.0];
      } else {
          CGFloat realCustomFontSize = MIN(MAX([self realCustomFontSize], 8), 12);
-@@ -1587,6 +1627,29 @@ static const CACornerMask kCornerMaskAll = kCALayerMinXMinYCorner | kCALayerMaxX
+@@ -1587,6 +1632,29 @@ static const CACornerMask kCornerMaskAll = kCALayerMinXMinYCorner | kCALayerMaxX
      return mode != nil ? [mode boolValue] : NO;
  }
  
@@ -153,7 +198,7 @@ index 7fdddaa..ed986d8 100644
  - (BOOL)usesRotation
  {
      [self loadUserDefaults:NO];
-@@ -1763,6 +1826,7 @@ static const CACornerMask kCornerMaskAll = kCALayerMinXMinYCorner | kCALayerMaxX
+@@ -1763,6 +1831,7 @@ static const CACornerMask kCornerMaskAll = kCALayerMinXMinYCorner | kCALayerMaxX
      /* The opaque gray backing needs dark ink; on the bright-green portion keep a
         slightly softer dark tone instead of the glaring white text. */
      _speedLabel.textColor = [UIColor colorWithWhite:0.82 alpha:1.0];
@@ -161,3 +206,17 @@ index 7fdddaa..ed986d8 100644
      [_quotaLiquidView setLevel:fraction animated:YES];
  
      if (_quotaLiquidView.hidden) {
+@@ -1803,6 +1872,13 @@ static const CACornerMask kCornerMaskAll = kCALayerMinXMinYCorner | kCALayerMaxX
+     _speedLabel.textColor = [UIColor colorWithWhite:0.82 alpha:1.0];
+     _speedLabel.font = [UIFont systemFontOfSize:HUD_FONT_SIZE];
+     _speedLabel.translatesAutoresizingMaskIntoConstraints = NO;
++    /* Hold the fixed capsule width: lower the horizontal resistance/hugging so
++       the width-anchor constraint wins over the label's intrinsic content size,
++       otherwise a larger font or a long quota readout breathes the pill open. */
++    _speedLabel.preferredMaxLayoutWidth = HUDFixedCapsuleLabelWidth();
++    _speedLabel.lineBreakMode = NSLineBreakByTruncatingTail;
++    [_speedLabel setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
++    [_speedLabel setContentHuggingPriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+     [_speedLabel setContentHuggingPriority:UILayoutPriorityDefaultHigh forAxis:UILayoutConstraintAxisVertical];
+     [_blurView.contentView addSubview:_speedLabel];
+ 
