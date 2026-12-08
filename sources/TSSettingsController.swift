@@ -50,13 +50,9 @@ import UIKit
     }
 
     open override func settingColorHighlighted(index: Int) -> UIColor {
-        return UIColor { traitCollection in
-            if traitCollection.userInterfaceStyle == .dark {
-                return UIColor(red: 28/255.0, green: 74/255.0, blue: 82/255.0, alpha: 1.0)
-            } else {
-                return UIColor(red: 22/255.0, green: 160/255.0, blue: 133/255.0, alpha: 1.0)
-            }
-        }
+        /* Active switch tint follows the selected liquid preset so the toggles
+           match the home cards and the HUD capsule. */
+        return HUDAppearance.liquidColorPair.left
     }
 
     open override func settingIsSwitch(index: Int) -> Bool {
