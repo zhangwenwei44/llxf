@@ -1,0 +1,163 @@
+diff --git a/sources/HUDRootViewController.mm b/sources/HUDRootViewController.mm
+index 7fdddaa..ed986d8 100644
+--- a/sources/HUDRootViewController.mm
++++ b/sources/HUDRootViewController.mm
+@@ -121,6 +121,38 @@ static uint8_t HUD_SHOW_SECOND_SPEED_IN_NEW_LINE = 0;
+ static const char *HUD_UPLOAD_PREFIX = "上传";
+ static const char *HUD_DOWNLOAD_PREFIX = "下载";
+ 
++/* Liquid tank color presets: index -> (left, right) gradient pair. Index 0 is the
++   legacy emerald green; the rest are the user-selectable custom colors. */
++static NSArray<UIColor *> *HUDLiquidColorPair(NSInteger index)
++{
++    switch (index) {
++        case 1: return @[ [UIColor colorWithRed:0.45 green:0.78 blue:1.00 alpha:1.0],
++                           [UIColor colorWithRed:0.16 green:0.48 blue:0.95 alpha:1.0] ];
++        case 2: return @[ [UIColor colorWithRed:0.78 green:0.60 blue:1.00 alpha:1.0],
++                           [UIColor colorWithRed:0.50 green:0.28 blue:0.92 alpha:1.0] ];
++        case 3: return @[ [UIColor colorWithRed:1.00 green:0.78 blue:0.42 alpha:1.0],
++                           [UIColor colorWithRed:0.95 green:0.48 blue:0.16 alpha:1.0] ];
++        case 4: return @[ [UIColor colorWithRed:1.00 green:0.55 blue:0.62 alpha:1.0],
++                           [UIColor colorWithRed:0.92 green:0.20 blue:0.38 alpha:1.0] ];
++        case 5: return @[ [UIColor colorWithRed:0.40 green:0.95 blue:0.90 alpha:1.0],
++                           [UIColor colorWithRed:0.12 green:0.70 blue:0.72 alpha:1.0] ];
++        case 0:
++        default: return @[ [UIColor colorWithRed:0.45 green:1.00 blue:0.50 alpha:1.0],
++                           [UIColor colorWithRed:0.10 green:0.88 blue:0.32 alpha:1.0] ];
++    }
++}
++
++/* Font size mode: 0 = small, 1 = standard, 2 = large. */
++static CGFloat HUDFontSizeForMode(NSInteger mode)
++{
++    switch (mode) {
++        case 0: return 8.5;
++        case 2: return 11.0;
++        case 1:
++        default: return 9.5;
++    }
++}
++
+ typedef struct {
+     uint64_t inputBytes;
+     uint64_t outputBytes;
+@@ -560,6 +592,7 @@ static NSString *HUDReadWiFiSSID(void)
+ @property (nonatomic, assign) BOOL enabled;
+ @property (nonatomic, assign) HUDNetworkKind networkKind;
+ @property (nonatomic, copy) NSString *ssid;
++@property (nonatomic, copy) NSString *wifiDisplayName;
+ @property (nonatomic, strong) NSMutableDictionary *wifiProfiles;
+ @property (nonatomic, assign) double cellularTotalBytes;
+ @property (nonatomic, assign) double cellularUsedBytes;
+@@ -623,6 +656,9 @@ static NSString *HUDReadWiFiSSID(void)
+     NSDictionary *profiles = [dictionary objectForKey:HUDUserDefaultsKeyWifiQuotaProfiles];
+     self.wifiProfiles = [profiles isKindOfClass:[NSDictionary class]] ? [profiles mutableCopy] : [NSMutableDictionary dictionary];
+ 
++    id displayName = [dictionary objectForKey:HUDUserDefaultsKeyWifiDisplayName];
++    self.wifiDisplayName = [displayName isKindOfClass:[NSString class]] && [displayName length] > 0 ? displayName : nil;
++
+     self.wifiLastRawBytes = 0.0;
+     self.needsPersist = NO;
+ 
+@@ -901,7 +937,7 @@ static NSString *HUDReadWiFiSSID(void)
+ - (NSString *)activeNetworkName
+ {
+     if ([self activeWiFiTotalBytes] > 0.0) {
+-        return @"已连接WiFi";
++        return self.wifiDisplayName.length > 0 ? self.wifiDisplayName : @"已连接WiFi";
+     }
+     if (self.cellularTotalBytes > 0) {
+         return @"4G网络";
+@@ -970,6 +1006,7 @@ static NSString *HUDReadWiFiSSID(void)
+ @property (nonatomic, assign) double level;
+ @property (nonatomic, assign) double displayedLevel;
+ @property (nonatomic, assign) CGFloat wavePhase;
++@property (nonatomic, assign) NSInteger colorIndex;
+ 
+ - (void)setLevel:(double)level animated:(BOOL)animated;
+ - (void)stepAnimation;
+@@ -1124,16 +1161,19 @@ static NSString *HUDReadWiFiSSID(void)
+     CGContextSetFillColorWithColor(context, trackColor.CGColor);
+     CGContextFillRect(context, bounds);
+ 
+-    /* Bright green tank: the wide part is how much quota is left */
++    /* Tank color comes from the user-selected preset; the uncovered track stays gray. */
++    NSArray<UIColor *> *pair = HUDLiquidColorPair(self.colorIndex);
++    UIColor *baseLeft = [pair firstObject] ?: [UIColor greenColor];
++    UIColor *baseRight = [pair lastObject] ?: [UIColor greenColor];
+     UIColor *leftColor;
+     UIColor *rightColor;
+     if (level <= 0.20) {
+         CGFloat pulse = 0.72 + 0.28 * (CGFloat)fabs(sin(self.wavePhase * 1.2));
+-        leftColor = [UIColor colorWithRed:0.62 green:1.00 blue:0.55 alpha:pulse];
+-        rightColor = [UIColor colorWithRed:0.20 green:0.92 blue:0.30 alpha:pulse];
++        leftColor = [baseLeft colorWithAlphaComponent:pulse];
++        rightColor = [baseRight colorWithAlphaComponent:pulse];
+     } else {
+-        leftColor = [UIColor colorWithRed:0.45 green:1.00 blue:0.50 alpha:0.95];
+-        rightColor = [UIColor colorWithRed:0.10 green:0.88 blue:0.32 alpha:0.95];
++        leftColor = [baseLeft colorWithAlphaComponent:0.95];
++        rightColor = [baseRight colorWithAlphaComponent:0.95];
+     }
+ 
+     CGContextSaveGState(context);
+@@ -1173,8 +1213,9 @@ static HUDQuotaStore *gQuotaStore = nil;
+ static CGFloat HUDFixedCapsuleLabelWidth(void)
+ {
+     /* Fixed capsule width: the pill size no longer grows or shrinks with the
+-       length of the current speed/quota readout. */
+-    return 100.0;
++       length of the current speed/quota readout. Kept compact so it does not
++       stretch across the screen. */
++    return 84.0;
+ }
+ static BOOL shouldUpdateSpeedLabel;
+ static uint64_t prevOutputBytes = 0, prevInputBytes = 0;
+@@ -1487,8 +1528,7 @@ static const CACornerMask kCornerMaskAll = kCALayerMinXMinYCorner | kCALayerMaxX
+ 
+     BOOL usesCustomFontSize = [self usesCustomFontSize];
+     if (!usesCustomFontSize) {
+-        BOOL usesLargeFont = [self usesLargeFont];
+-        HUD_FONT_SIZE = (usesLargeFont ? HUD_MAX_FONT_SIZE : HUD_MIN_FONT_SIZE);
++        HUD_FONT_SIZE = HUDFontSizeForMode([self fontSizeMode]);
+         [_blurView.layer setCornerRadius:2.0];
+     } else {
+         CGFloat realCustomFontSize = MIN(MAX([self realCustomFontSize], 8), 12);
+@@ -1587,6 +1627,29 @@ static const CACornerMask kCornerMaskAll = kCALayerMinXMinYCorner | kCALayerMaxX
+     return mode != nil ? [mode boolValue] : NO;
+ }
+ 
++- (NSInteger)liquidColorIndex
++{
++    [self loadUserDefaults:NO];
++    NSNumber *index = [_userDefaults objectForKey:HUDUserDefaultsKeyLiquidColorIndex];
++    if (index != nil) {
++        NSInteger value = [index integerValue];
++        if (value >= 0 && value <= 5) { return value; }
++    }
++    return 0;
++}
++
++- (NSInteger)fontSizeMode
++{
++    [self loadUserDefaults:NO];
++    NSNumber *mode = [_userDefaults objectForKey:HUDUserDefaultsKeyFontSizeMode];
++    if (mode != nil) {
++        NSInteger value = [mode integerValue];
++        if (value >= 0 && value <= 2) { return value; }
++    }
++    /* Migrate the legacy two-state large-font toggle into the three-way mode. */
++    return [self usesLargeFont] ? 2 : 1;
++}
++
+ - (BOOL)usesRotation
+ {
+     [self loadUserDefaults:NO];
+@@ -1763,6 +1826,7 @@ static const CACornerMask kCornerMaskAll = kCALayerMinXMinYCorner | kCALayerMaxX
+     /* The opaque gray backing needs dark ink; on the bright-green portion keep a
+        slightly softer dark tone instead of the glaring white text. */
+     _speedLabel.textColor = [UIColor colorWithWhite:0.82 alpha:1.0];
++    _quotaLiquidView.colorIndex = [self liquidColorIndex];
+     [_quotaLiquidView setLevel:fraction animated:YES];
+ 
+     if (_quotaLiquidView.hidden) {
