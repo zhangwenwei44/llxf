@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import UIKit
 
 enum HUDQuotaInfo {
 
@@ -121,6 +122,25 @@ enum HUDAppearance {
 
     static var colorNames: [String] {
         return ["翡翠绿", "海洋蓝", "梦幻紫", "落日橙", "玫红", "青碧"]
+    }
+
+    /* Gradient pair mirroring AppLiquidColorPair in RootViewController.mm, so the
+       settings switch/active highlight can follow the user-chosen liquid colour. */
+    static var liquidColorPair: (left: UIColor, right: UIColor) {
+        switch liquidColorIndex {
+        case 1: return (UIColor(red: 0.45, green: 0.78, blue: 1.00, alpha: 1.0),
+                         UIColor(red: 0.16, green: 0.48, blue: 0.95, alpha: 1.0))
+        case 2: return (UIColor(red: 0.78, green: 0.60, blue: 1.00, alpha: 1.0),
+                         UIColor(red: 0.50, green: 0.28, blue: 0.92, alpha: 1.0))
+        case 3: return (UIColor(red: 1.00, green: 0.78, blue: 0.42, alpha: 1.0),
+                         UIColor(red: 0.95, green: 0.48, blue: 0.16, alpha: 1.0))
+        case 4: return (UIColor(red: 1.00, green: 0.55, blue: 0.62, alpha: 1.0),
+                         UIColor(red: 0.92, green: 0.20, blue: 0.38, alpha: 1.0))
+        case 5: return (UIColor(red: 0.40, green: 0.95, blue: 0.90, alpha: 1.0),
+                         UIColor(red: 0.12, green: 0.70, blue: 0.72, alpha: 1.0))
+        default: return (UIColor(red: 0.22, green: 0.92, blue: 0.52, alpha: 1.0),
+                          UIColor(red: 0.03, green: 0.60, blue: 0.34, alpha: 1.0))
+        }
     }
 }
 
