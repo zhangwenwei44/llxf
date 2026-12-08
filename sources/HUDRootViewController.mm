@@ -1086,7 +1086,10 @@ static NSAttributedString *formattedAttributedString(BOOL isFocused)
         prevOutputBytes = upDownBytes.outputBytes;
         prevInputBytes = upDownBytes.inputBytes;
 
-        if (!SHOW_ALWAYS && (upDiff < 2 * KILOBYTES && downDiff < 2 * KILOBYTES))
+        BOOL quotaActive = (gQuotaStore != nil && [gQuotaStore activeHasQuota]);
+        BOOL zeroSpeed = (upDiff == 0 && downDiff == 0);
+
+        if (!SHOW_ALWAYS && !quotaActive && (upDiff < 2 * KILOBYTES && downDiff < 2 * KILOBYTES))
         {
             shouldUpdateSpeedLabel = NO;
             return nil;
@@ -1097,6 +1100,23 @@ static NSAttributedString *formattedAttributedString(BOOL isFocused)
         {
             upDiff *= BYTE_SIZE;
             downDiff *= BYTE_SIZE;
+        }
+
+        if (zeroSpeed && quotaActive)
+        {
+            NSString *usedText = [NSString stringWithFormat:@"已用 %@", formattedQuotaBytes([gQuotaStore activeUsedBytes])];
+            [mutableString appendAttributedString:[[NSAttributedString alloc] initWithString:usedText attributes:@{ NSFontAttributeName: [UIFont monospacedDigitSystemFontOfSize:HUD_FONT_SIZE weight:HUD_FONT_WEIGHT] }]];
+            if (isFocused && [gQuotaStore activeHasQuota])
+            {
+                [mutableString appendAttributedString:attributedLineSeparator];
+                NSString *quotaString = [NSString stringWithFormat:NSLocalizedString(@"可用 %@", @"formattedQuota"),
+                                         formattedQuotaBytes([gQuotaStore activeRemainingBytes])];
+                [mutableString appendAttributedString:[[NSAttributedString alloc] initWithString:quotaString attributes:@{
+                    NSFontAttributeName: [UIFont monospacedDigitSystemFontOfSize:MAX(HUD_FONT_SIZE - 3.0, 6.0) weight:HUD_FONT_WEIGHT],
+                    NSForegroundColorAttributeName: [UIColor colorWithWhite:1.0 alpha:0.72]
+                }]];
+            }
+            return mutableString;
         }
 
         if (HUD_SHOW_DOWNLOAD_SPEED_FIRST)

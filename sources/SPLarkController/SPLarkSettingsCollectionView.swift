@@ -26,7 +26,7 @@ open class SPLarkSettingsCollectionView: UICollectionView {
     
     let layout = UICollectionViewFlowLayout()
     let cellIdentificator: String = "SPLarkSettingsCollectionViewCell"
-    var cellSize: CGSize = CGSize.init(width: 156, height: 60)
+    var cellSize: CGSize = CGSize.init(width: 156, height: 64)
     var sideInset: CGFloat = 27
     
     required public init?(coder aDecoder: NSCoder) {
@@ -52,10 +52,10 @@ open class SPLarkSettingsCollectionView: UICollectionView {
         self.showsHorizontalScrollIndicator = false
         self.showsVerticalScrollIndicator = false
         
-        self.layout.scrollDirection = .horizontal
-        self.layout.minimumLineSpacing = 19 / 2
-        self.layout.minimumInteritemSpacing = 19 / 2
-        self.contentInset = UIEdgeInsets.init(top: 0, left: self.sideInset, bottom: 0, right: self.sideInset)
+        self.layout.scrollDirection = .vertical
+        self.layout.minimumLineSpacing = 12
+        self.layout.minimumInteritemSpacing = 12
+        self.contentInset = UIEdgeInsets.init(top: 0, left: self.sideInset, bottom: 24, right: self.sideInset)
         
         self.register(SPLarkSettingsCollectionViewCell.self, forCellWithReuseIdentifier: self.cellIdentificator)
     }
@@ -65,7 +65,8 @@ open class SPLarkSettingsCollectionView: UICollectionView {
     }
     
     func layout(y: CGFloat) {
-        self.frame = CGRect.init(x: 0, y: y, width: (self.superview?.frame.width ?? 0), height: self.cellSize.height * 2 + self.layout.minimumInteritemSpacing)
-        self.layout.itemSize = self.cellSize
+        let availableWidth = (self.superview?.frame.width ?? 0) - self.sideInset * 2
+        self.frame = CGRect.init(x: 0, y: y, width: (self.superview?.frame.width ?? 0), height: (self.superview?.frame.height ?? 0) - y - 16)
+        self.layout.itemSize = CGSize.init(width: availableWidth, height: self.cellSize.height)
     }
 }
