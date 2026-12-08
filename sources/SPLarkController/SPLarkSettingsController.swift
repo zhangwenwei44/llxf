@@ -116,7 +116,7 @@ extension SPLarkSettingsController: UICollectionViewDataSource, UICollectionView
             cell.subtitleLabel.text = self.settingSubtitle(index: indexPath.row, highlighted: highlighted)
             cell.setHighlighted(
                 highlighted,
-                color: highlighted ? self.settingColorHighlighted(index: indexPath.row) : UIColor(red: 0.55, green: 0.56, blue: 0.57, alpha: 1.0)
+                color: UIColor(white: 1.0, alpha: 0.10)
             )
 
             let isSwitch = self.settingIsSwitch(index: indexPath.row)
@@ -131,7 +131,7 @@ extension SPLarkSettingsController: UICollectionViewDataSource, UICollectionView
                         cell.subtitleLabel.text = strongSelf.settingSubtitle(index: indexPath.row, highlighted: current)
                         cell.setHighlighted(
                             current,
-                            color: current ? strongSelf.settingColorHighlighted(index: indexPath.row) : UIColor(red: 0.55, green: 0.56, blue: 0.57, alpha: 1.0)
+                            color: UIColor(white: 1.0, alpha: 0.10)
                         )
                         cell.configureSwitch(isOn: current)
                     }
@@ -153,7 +153,7 @@ extension SPLarkSettingsController: UICollectionViewDataSource, UICollectionView
                 cell.subtitleLabel.text = self.settingSubtitle(index: indexPath.row, highlighted: highlighted)
                 cell.setHighlighted(
                     highlighted,
-                    color: highlighted ? self.settingColorHighlighted(index: indexPath.row) : UIColor(red: 0.55, green: 0.56, blue: 0.57, alpha: 1.0)
+                    color: UIColor(white: 1.0, alpha: 0.10)
                 )
             }
         }

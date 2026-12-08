@@ -351,7 +351,7 @@ static NSString *formattedQuotaBytes(double bytes)
         return NSLocalizedString(@"0 KB", @"formattedQuotaBytes");
     }
     if (bytes >= GIGABYTES) {
-        return [NSString stringWithFormat:@"%.2f GB", bytes / GIGABYTES];
+        return [NSString stringWithFormat:@"%.0f GB", bytes / GIGABYTES];
     }
     if (bytes >= MEGABYTES) {
         return [NSString stringWithFormat:@"%.0f MB", bytes / MEGABYTES];
@@ -901,7 +901,7 @@ static NSString *HUDReadWiFiSSID(void)
 - (NSString *)activeNetworkName
 {
     if ([self activeWiFiTotalBytes] > 0.0) {
-        return self.ssid.length > 0 ? self.ssid : @"Wi-Fi";
+        return @"已连接WiFi";
     }
     if (self.cellularTotalBytes > 0) {
         return @"4G网络";
@@ -1178,6 +1178,7 @@ static CGFloat HUDFixedCapsuleLabelWidth(void)
     NSString *speedSample = (HUD_SHOW_UPLOAD_SPEED ? @"上传 8.8KB\t下载 8.8KB" : @"下载 8.8KB");
     CGFloat widthText = [speedSample sizeWithAttributes:@{ NSFontAttributeName: speedFont }].width;
     widthText = MAX(widthText, [@"可用 99.96 GB" sizeWithAttributes:@{ NSFontAttributeName: quotaFont }].width);
+    widthText = MAX(widthText, [@"已用 999 GB" sizeWithAttributes:@{ NSFontAttributeName: quotaFont }].width);
 
     return MIN(MAX(ceil(widthText) + 8.0, 44.0), 104.0);
 }
@@ -1247,8 +1248,15 @@ static NSAttributedString *formattedAttributedString(BOOL isFocused)
 
         if (zeroSpeed && quotaActive)
         {
+            /* Same smaller size and soft-white colour as the "可用" line so the
+               "已用 20 GB" readout never overflows the fixed capsule width (an
+               oversized font used to push "GB" onto a second line, looking like a
+               doubled/fuzzy label). */
             NSString *usedText = [NSString stringWithFormat:@"已用 %@", formattedQuotaBytes([gQuotaStore activeUsedBytes])];
-            [mutableString appendAttributedString:[[NSAttributedString alloc] initWithString:usedText attributes:@{ NSFontAttributeName: [UIFont monospacedDigitSystemFontOfSize:HUD_FONT_SIZE weight:HUD_FONT_WEIGHT] }]];
+            [mutableString appendAttributedString:[[NSAttributedString alloc] initWithString:usedText attributes:@{
+                NSFontAttributeName: [UIFont monospacedDigitSystemFontOfSize:MAX(HUD_FONT_SIZE - 3.0, 6.0) weight:HUD_FONT_WEIGHT],
+                NSForegroundColorAttributeName: [UIColor colorWithWhite:0.92 alpha:1.0]
+            }]];
             if (isFocused && [gQuotaStore activeHasQuota])
             {
                 [mutableString appendAttributedString:attributedLineSeparator];
