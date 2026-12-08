@@ -9,8 +9,7 @@
 #import <unistd.h>
 #import <dlfcn.h>
 #import <QuartzCore/QuartzCore.h>
-
-@import CoreMotion;
+#import <CoreMotion/CoreMotion.h>
 
 #import "HUDHelper.h"
 #import "MainButton.h"
