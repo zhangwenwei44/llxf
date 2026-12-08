@@ -1256,7 +1256,7 @@ static NSAttributedString *formattedAttributedString(BOOL isFocused)
                                          formattedQuotaBytes([gQuotaStore activeRemainingBytes])];
                 [mutableString appendAttributedString:[[NSAttributedString alloc] initWithString:quotaString attributes:@{
                     NSFontAttributeName: [UIFont monospacedDigitSystemFontOfSize:MAX(HUD_FONT_SIZE - 3.0, 6.0) weight:HUD_FONT_WEIGHT],
-                    NSForegroundColorAttributeName: [UIColor colorWithWhite:1.0 alpha:0.72]
+                    NSForegroundColorAttributeName: [UIColor colorWithWhite:0.92 alpha:1.0]
                 }]];
             }
             return mutableString;
@@ -1308,7 +1308,7 @@ static NSAttributedString *formattedAttributedString(BOOL isFocused)
                                      formattedQuotaBytes([gQuotaStore activeRemainingBytes])];
             NSAttributedString *quotaLine = [[NSAttributedString alloc] initWithString:quotaString attributes:@{
                 NSFontAttributeName: [UIFont monospacedDigitSystemFontOfSize:MAX(HUD_FONT_SIZE - 3.0, 6.0) weight:HUD_FONT_WEIGHT],
-                NSForegroundColorAttributeName: [UIColor colorWithWhite:1.0 alpha:0.72],
+                NSForegroundColorAttributeName: [UIColor colorWithWhite:0.92 alpha:1.0],
             }];
             [mutableString appendAttributedString:attributedLineSeparator];
             [mutableString appendAttributedString:quotaLine];
@@ -1753,14 +1753,14 @@ static const CACornerMask kCornerMaskAll = kCALayerMinXMinYCorner | kCALayerMaxX
         if (!_quotaLiquidView.hidden) {
             _quotaLiquidView.hidden = YES;
         }
-        _speedLabel.textColor = [UIColor whiteColor];
+        _speedLabel.textColor = [UIColor colorWithWhite:0.92 alpha:1.0];
         return;
     }
 
     double fraction = [gQuotaStore activeRemainingFraction];
     /* The opaque gray backing needs dark ink; on the bright-green portion keep a
        slightly softer dark tone instead of the glaring white text. */
-    _speedLabel.textColor = [UIColor whiteColor];
+    _speedLabel.textColor = [UIColor colorWithWhite:0.92 alpha:1.0];
     [_quotaLiquidView setLevel:fraction animated:YES];
 
     if (_quotaLiquidView.hidden) {
@@ -1798,7 +1798,7 @@ static const CACornerMask kCornerMaskAll = kCALayerMinXMinYCorner | kCALayerMaxX
     _speedLabel = [[HUDBackdropLabel alloc] initWithFrame:CGRectZero];
     _speedLabel.numberOfLines = 0;
     _speedLabel.textAlignment = NSTextAlignmentCenter;
-    _speedLabel.textColor = [UIColor whiteColor];
+    _speedLabel.textColor = [UIColor colorWithWhite:0.92 alpha:1.0];
     _speedLabel.font = [UIFont systemFontOfSize:HUD_FONT_SIZE];
     _speedLabel.translatesAutoresizingMaskIntoConstraints = NO;
     [_speedLabel setContentHuggingPriority:UILayoutPriorityDefaultHigh forAxis:UILayoutConstraintAxisVertical];

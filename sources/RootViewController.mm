@@ -8,6 +8,7 @@
 #import <notify.h>
 #import <unistd.h>
 #import <dlfcn.h>
+#import <stdlib.h>
 #import <QuartzCore/QuartzCore.h>
 #import <CoreMotion/CoreMotion.h>
 
@@ -37,12 +38,30 @@ static NSMutableDictionary *QuotaLoadDictionary(void)
     NSMutableDictionary *result = [NSMutableDictionary dictionary];
     NSString *fallbackPath = [[NSSearchPathForDirectoriesInDomains(NSLibraryDirectory, NSUserDomainMask, YES) firstObject] stringByAppendingPathComponent:@"ch.xxtou.hudapp.quota.plist"];
     NSDictionary *fallback = [NSDictionary dictionaryWithContentsOfFile:fallbackPath];
+    NSDictionary *dictionary = [NSDictionary dictionaryWithContentsOfFile:(HUD_QUOTA_PLIST_PATH)];
     if ([fallback isKindOfClass:[NSDictionary class]]) {
         [result addEntriesFromDictionary:fallback];
     }
-    NSDictionary *dictionary = [NSDictionary dictionaryWithContentsOfFile:(HUD_QUOTA_PLIST_PATH)];
     if ([dictionary isKindOfClass:[NSDictionary class]]) {
         [result addEntriesFromDictionary:dictionary];
+    }
+
+    /* The two physical plists can fall out of sync when the app writes one of
+       them successfully and the other fails. A shallow add above would then let
+       the stale file erase a Wi-Fi profile the newer file just got, which is the
+       exact reason the HUD used to keep showing "4G网络" on a Wi-Fi connection.
+       Merge the per-SSID profiles so every configured network survives. */
+    NSMutableDictionary *mergedProfiles = [NSMutableDictionary dictionary];
+    NSDictionary *fallbackProfiles = [fallback objectForKey:HUDUserDefaultsKeyWifiQuotaProfiles];
+    NSDictionary *absoluteProfiles = [dictionary objectForKey:HUDUserDefaultsKeyWifiQuotaProfiles];
+    if ([fallbackProfiles isKindOfClass:[NSDictionary class]]) {
+        [mergedProfiles addEntriesFromDictionary:fallbackProfiles];
+    }
+    if ([absoluteProfiles isKindOfClass:[NSDictionary class]]) {
+        [mergedProfiles addEntriesFromDictionary:absoluteProfiles];
+    }
+    if (mergedProfiles.count > 0) {
+        [result setObject:mergedProfiles forKey:HUDUserDefaultsKeyWifiQuotaProfiles];
     }
     return result;
 }
@@ -333,6 +352,7 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
 @property (nonatomic, assign) CGFloat phase;
 @property (nonatomic, assign) CGFloat amplitude;
 @property (nonatomic, assign) CGFloat tilt;
+@property (nonatomic, strong) NSArray<NSDictionary *> *bubbles;
 @end
 
 @implementation TSLiquidFillView
@@ -345,8 +365,34 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
         self.backgroundColor = [UIColor clearColor];
         self.userInteractionEnabled = NO;
         self.amplitude = 1.6;
+        self.bubbles = [TSLiquidFillView makeRandomBubbles];
     }
     return self;
+}
+
+/* Random per-view bubble table: each bubble gets its own start X, rise speed,
+   size, growth and opacity so the stream looks irregular instead of looped. */
++ (NSArray<NSDictionary *> *)makeRandomBubbles
+{
+    NSMutableArray<NSDictionary *> *bubbles = [NSMutableArray array];
+    NSInteger count = 7;
+    for (NSInteger index = 0; index < count; index++) {
+        double x = 0.08 + (arc4random_uniform(850) / 1000.0);
+        double speed = 0.08 + (arc4random_uniform(120) / 1000.0);
+        double offset = (arc4random_uniform(1000) / 1000.0);
+        double baseRadius = 1.4 + (arc4random_uniform(28) / 10.0);
+        double growth = 2.0 + (arc4random_uniform(40) / 10.0);
+        double alpha = 0.30 + (arc4random_uniform(35) / 100.0);
+        [bubbles addObject:@{
+            @"x": @(x),
+            @"speed": @(speed),
+            @"offset": @(offset),
+            @"baseRadius": @(baseRadius),
+            @"growth": @(growth),
+            @"alpha": @(alpha),
+        }];
+    }
+    return bubbles;
 }
 
 - (void)drawRect:(CGRect)rect
@@ -394,20 +440,23 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
     CGContextDrawLinearGradient(context, gradient, CGPointMake(0, baseY), CGPointMake(0, h), 0);
     CGGradientRelease(gradient);
 
-    /* Rising bubbles: each one travels from the bottom of the tank to the surface,
-       growing as it rises and fading out near the top. They stay inside the liquid
-       because the clip path above still applies. */
+    /* Rising bubbles: every bubble comes from its own random spot and rises at its
+       own speed, growing and fading as it climbs. The clip path keeps them inside
+       the liquid so the surface never shows a bubble above it. */
     CGFloat liquidHeight = MAX(h - baseY, 1.0);
-    NSInteger bubbleCount = 5;
-    for (NSInteger index = 0; index < bubbleCount; index++) {
-        CGFloat travel = (CGFloat)index / (CGFloat)bubbleCount;
-        CGFloat t = self.phase * 0.22 + travel;
+    for (NSDictionary *bubble in self.bubbles) {
+        double speed = [bubble[@"speed"] doubleValue];
+        double offset = [bubble[@"offset"] doubleValue];
+        CGFloat t = (CGFloat)self.phase * (CGFloat)speed + (CGFloat)offset;
         t -= floorf((float)t);
-        CGFloat wobble = sinf((float)(self.phase * 0.9 + index * 1.7));
-        CGFloat bubbleX = w * (0.14 + 0.72 * ((CGFloat)index + 0.5) / (CGFloat)bubbleCount) + wobble * w * 0.04;
-        CGFloat bubbleY = h - liquidHeight * t - liquidHeight * 0.03;
-        CGFloat radius = 1.6 + t * 5.0;
-        CGFloat alpha = 0.42 * (1.0 - t) + 0.10;
+
+        CGFloat baseX = (CGFloat)[bubble[@"x"] doubleValue];
+        CGFloat drift = sinf((float)(self.phase * 0.7 + offset * (CGFloat)(2 * M_PI))) * 0.025;
+        CGFloat bubbleX = w * (baseX + drift);
+        CGFloat bubbleY = h - liquidHeight * t;
+        CGFloat radius = (CGFloat)[bubble[@"baseRadius"] doubleValue] + t * (CGFloat)[bubble[@"growth"] doubleValue];
+        CGFloat alpha = (CGFloat)[bubble[@"alpha"] doubleValue] * (1.0 - t) + 0.06;
+
         CGRect bubbleRect = CGRectMake(bubbleX - radius, bubbleY - radius, radius * 2.0, radius * 2.0);
         CGContextSetFillColorWithColor(context, [UIColor colorWithWhite:1.0 alpha:alpha].CGColor);
         CGContextFillEllipseInRect(context, bubbleRect);
