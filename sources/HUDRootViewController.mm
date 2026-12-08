@@ -171,7 +171,7 @@ static NSString *formattedSpeed(uint64_t bytes, BOOL isFocused)
                 static NSString *_string = nil;
                 static dispatch_once_t onceToken;
                 dispatch_once(&onceToken, ^{
-                    _string = NSLocalizedString(@"0 Kb", @"formattedSpeed");
+                    _string = NSLocalizedString(@"0 KB", @"formattedSpeed");
                 });
                 return _string;
             }
@@ -179,7 +179,7 @@ static NSString *formattedSpeed(uint64_t bytes, BOOL isFocused)
                 static NSString *_string = nil;
                 static dispatch_once_t onceToken;
                 dispatch_once(&onceToken, ^{
-                    _string = NSLocalizedString(@"%.0f Kb", @"formattedSpeed");
+                    _string = NSLocalizedString(@"%.0f KB", @"formattedSpeed");
                 });
                 return [NSString stringWithFormat:_string, (double)bytes / KILOBITS];
             }
@@ -187,7 +187,7 @@ static NSString *formattedSpeed(uint64_t bytes, BOOL isFocused)
                 static NSString *_string = nil;
                 static dispatch_once_t onceToken;
                 dispatch_once(&onceToken, ^{
-                    _string = NSLocalizedString(@"%.2f Mb", @"formattedSpeed");
+                    _string = NSLocalizedString(@"%.2f MB", @"formattedSpeed");
                 });
                 return [NSString stringWithFormat:_string, (double)bytes / MEGABITS];
             }
@@ -195,7 +195,7 @@ static NSString *formattedSpeed(uint64_t bytes, BOOL isFocused)
                 static NSString *_string = nil;
                 static dispatch_once_t onceToken;
                 dispatch_once(&onceToken, ^{
-                    _string = NSLocalizedString(@"%.2f Gb", @"formattedSpeed");
+                    _string = NSLocalizedString(@"%.2f GB", @"formattedSpeed");
                 });
                 return [NSString stringWithFormat:_string, (double)bytes / GIGABITS];
             }
@@ -243,7 +243,7 @@ static NSString *formattedSpeed(uint64_t bytes, BOOL isFocused)
                 static NSString *_string = nil;
                 static dispatch_once_t onceToken;
                 dispatch_once(&onceToken, ^{
-                    _string = NSLocalizedString(@"0 Kb", @"formattedSpeed");
+                    _string = NSLocalizedString(@"0 KB", @"formattedSpeed");
                 });
                 return _string;
             }
@@ -251,7 +251,7 @@ static NSString *formattedSpeed(uint64_t bytes, BOOL isFocused)
                 static NSString *_string = nil;
                 static dispatch_once_t onceToken;
                 dispatch_once(&onceToken, ^{
-                    _string = NSLocalizedString(@"%.0f Kb", @"formattedSpeed");
+                    _string = NSLocalizedString(@"%.0f KB", @"formattedSpeed");
                 });
                 return [NSString stringWithFormat:_string, (double)bytes / KILOBITS];
             }
@@ -259,7 +259,7 @@ static NSString *formattedSpeed(uint64_t bytes, BOOL isFocused)
                 static NSString *_string = nil;
                 static dispatch_once_t onceToken;
                 dispatch_once(&onceToken, ^{
-                    _string = NSLocalizedString(@"%.2f Mb", @"formattedSpeed");
+                    _string = NSLocalizedString(@"%.2f MB", @"formattedSpeed");
                 });
                 return [NSString stringWithFormat:_string, (double)bytes / MEGABITS];
             }
@@ -267,7 +267,7 @@ static NSString *formattedSpeed(uint64_t bytes, BOOL isFocused)
                 static NSString *_string = nil;
                 static dispatch_once_t onceToken;
                 dispatch_once(&onceToken, ^{
-                    _string = NSLocalizedString(@"%.2f Gb", @"formattedSpeed");
+                    _string = NSLocalizedString(@"%.2f GB", @"formattedSpeed");
                 });
                 return [NSString stringWithFormat:_string, (double)bytes / GIGABITS];
             }
@@ -509,7 +509,7 @@ static NSString *HUDReadWiFiSSID(void)
 
 - (void)reload
 {
-    NSDictionary *dictionary = [NSDictionary dictionaryWithContentsOfFile:(HUD_QUOTA_PLIST_PATH)];
+    NSDictionary *dictionary = loadQuotaDictionary();
     self.enabled = [[dictionary objectForKey:HUDUserDefaultsKeyUsesDataQuota] boolValue];
 
     /* Old keys (single shared quota) are migrated into the cellular slot the
@@ -1032,7 +1032,7 @@ static CGFloat HUDFixedCapsuleLabelWidth(void)
     UIFont *speedFont = [UIFont monospacedDigitSystemFontOfSize:HUD_FONT_SIZE weight:HUD_FONT_WEIGHT];
     UIFont *quotaFont = [UIFont monospacedDigitSystemFontOfSize:MAX(HUD_FONT_SIZE - 3.0, 6.0) weight:HUD_FONT_WEIGHT];
 
-    NSString *speedSample = (HUD_SHOW_UPLOAD_SPEED ? @"↑ 8.8 Kb ↓ 8.8 Kb" : @"▼ 8.8 Kb");
+    NSString *speedSample = (HUD_SHOW_UPLOAD_SPEED ? @"↑ 8.8 KB ↓ 8.8 KB" : @"▼ 8.8 KB");
     CGFloat widthText = [speedSample sizeWithAttributes:@{ NSFontAttributeName: speedFont }].width;
     widthText = MAX(widthText, [@"可用 99.96 GB" sizeWithAttributes:@{ NSFontAttributeName: quotaFont }].width);
 

@@ -217,6 +217,8 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
     NSLayoutConstraint *_topCenterConstraint;
     NSLayoutConstraint *_authorLabelBottomConstraint;
     BOOL _isRemoteHUDActive;
+    TSSettingsController *_settingsController;
+    BOOL _pendingWiFiSettingsChoice;
     HUDRootViewController *_localHUDRootViewController;  // Only for debugging
     UIImpactFeedbackGenerator *_impactFeedbackGenerator;
 }
@@ -263,6 +265,7 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
     });
     
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(toggleHUDNotificationReceived:) name:kToggleHUDAfterLaunchNotificationName object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(handleAppReturnedFromSettings:) name:UIApplicationDidBecomeActiveNotification object:nil];
 }
 
 - (void)loadView
@@ -311,7 +314,7 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
     [self.backgroundView addSubview:_mainButton];
 
     UILabel *titleLabel = [[UILabel alloc] init];
-    titleLabel.text = NSLocalizedString(@"流量悬浮窗", @"Home title");
+    titleLabel.text = NSLocalizedString(@"多功能网速悬浮", @"Home title");
     titleLabel.textColor = [UIColor whiteColor];
     titleLabel.font = [UIFont boldSystemFontOfSize:24.0];
     titleLabel.textAlignment = NSTextAlignmentCenter;
@@ -328,12 +331,12 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
 
     [_mainButton setTranslatesAutoresizingMaskIntoConstraints:NO];
     [NSLayoutConstraint activateConstraints:@[
-        [titleLabel.bottomAnchor constraintEqualToAnchor:_mainButton.topAnchor constant:-28.0],
+        [titleLabel.bottomAnchor constraintEqualToAnchor:_mainButton.topAnchor constant:-24.0],
         [titleLabel.centerXAnchor constraintEqualToAnchor:safeArea.centerXAnchor],
         [subtitleLabel.topAnchor constraintEqualToAnchor:titleLabel.bottomAnchor constant:8.0],
         [subtitleLabel.centerXAnchor constraintEqualToAnchor:safeArea.centerXAnchor],
         [_mainButton.centerXAnchor constraintEqualToAnchor:safeArea.centerXAnchor],
-        [_mainButton.centerYAnchor constraintEqualToAnchor:self.backgroundView.centerYAnchor],
+        [_mainButton.topAnchor constraintEqualToAnchor:subtitleLabel.bottomAnchor constant:20.0],
     ]];
 
     _settingsButton = [UIButton buttonWithType:UIButtonTypeSystem];
@@ -348,6 +351,7 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
         [_settingsButton setConfiguration:config];
     }
     [_settingsButton setTranslatesAutoresizingMaskIntoConstraints:NO];
+    _settingsButton.hidden = YES;
     [NSLayoutConstraint activateConstraints:@[
         [_settingsButton.topAnchor constraintEqualToAnchor:safeArea.topAnchor constant:16.0f],
         [_settingsButton.trailingAnchor constraintEqualToAnchor:safeArea.trailingAnchor constant:-20.0f],
@@ -361,6 +365,7 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
     [_authorLabel setTextColor:[UIColor whiteColor]];
     [_authorLabel setFont:[UIFont systemFontOfSize:14.0]];
     [_authorLabel sizeToFit];
+    _authorLabel.hidden = YES;
     [self.backgroundView addSubview:_authorLabel];
 
     _authorLabelBottomConstraint = [_authorLabel.bottomAnchor constraintEqualToAnchor:safeArea.bottomAnchor constant:_gAuthorLabelBottomConstraintConstantRegular];
@@ -373,6 +378,23 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
     UITapGestureRecognizer *authorTapGesture = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(tapAuthorLabel:)];
     [_authorLabel setUserInteractionEnabled:YES];
     [_authorLabel addGestureRecognizer:authorTapGesture];
+
+    _settingsController = [[TSSettingsController alloc] init];
+    _settingsController.delegate = self;
+    _settingsController.alreadyLaunched = _isRemoteHUDActive;
+    [self addChildViewController:_settingsController];
+    _settingsController.view.translatesAutoresizingMaskIntoConstraints = NO;
+    _settingsController.view.backgroundColor = [UIColor clearColor];
+    [self.backgroundView addSubview:_settingsController.view];
+    [_settingsController hideEmbeddedChrome];
+    [_settingsController didMoveToParentViewController:self];
+
+    [NSLayoutConstraint activateConstraints:@[
+        [_settingsController.view.topAnchor constraintEqualToAnchor:_mainButton.bottomAnchor constant:24.0],
+        [_settingsController.view.leadingAnchor constraintEqualToAnchor:safeArea.leadingAnchor constant:0.0],
+        [_settingsController.view.trailingAnchor constraintEqualToAnchor:safeArea.trailingAnchor constant:0.0],
+        [_settingsController.view.bottomAnchor constraintEqualToAnchor:safeArea.bottomAnchor constant:-16.0],
+    ]];
 
     [self verticalSizeClassUpdated];
     [self reloadMainButtonState];
@@ -404,6 +426,27 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
         [self toggleOnHUDAfterLaunch];
     } else if ([toggleAction isEqualToString:kToggleHUDAfterLaunchNotificationActionToggleOff]) {
         [self toggleOffHUDAfterLaunch];
+    }
+}
+
+- (void)handleAppReturnedFromSettings:(NSNotification *)notification
+{
+    if (!_pendingWiFiSettingsChoice) {
+        return;
+    }
+    _pendingWiFiSettingsChoice = NO;
+
+    NSString *ssid = QuotaTrimmedSSID(QuotaReadCurrentWiFiSSID());
+    if (ssid.length == 0) {
+        return;
+    }
+
+    NSMutableDictionary *quota = QuotaLoadDictionary();
+    NSDictionary *profiles = [quota objectForKey:HUDUserDefaultsKeyWifiQuotaProfiles];
+    if (![profiles isKindOfClass:[NSDictionary class]] || ![profiles objectForKey:ssid]) {
+        [self presentWiFiQuotaEditorForSSID:ssid];
+    } else {
+        [self refreshPresentedSettingsController:self];
     }
 }
 
@@ -720,6 +763,10 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
         __strong typeof(weakSelf) strongSelf = weakSelf;
         [strongSelf->_mainButton setTitle:(strongSelf->_isRemoteHUDActive ? NSLocalizedString(@"Exit HUD", nil) : NSLocalizedString(@"Open HUD", nil)) forState:UIControlStateNormal];
         [strongSelf->_authorLabel setAttributedText:(strongSelf->_isRemoteHUDActive ? hintAttributedString : creditsAttributedString)];
+        if (strongSelf->_settingsController) {
+            strongSelf->_settingsController.alreadyLaunched = strongSelf->_isRemoteHUDActive;
+            [strongSelf->_settingsController refreshAll];
+        }
     } completion:nil];
 }
 
@@ -811,6 +858,9 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         if ([settingsController isKindOfClass:[TSSettingsController class]]) {
             [(TSSettingsController *)settingsController refreshAll];
+        }
+        if (self->_settingsController) {
+            [self->_settingsController refreshAll];
         }
     });
 }
@@ -1067,9 +1117,15 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
     [sheet addAction:[UIAlertAction actionWithTitle:@"前往 Wi-Fi 设置页选择"
                                               style:UIAlertActionStyleDefault
                                             handler:^(UIAlertAction *action) {
-        NSURL *settingsURL = [NSURL URLWithString:@"App-Prefs:root=WIFI"];
-        if (settingsURL && [[UIApplication sharedApplication] canOpenURL:settingsURL]) {
-            [[UIApplication sharedApplication] openURL:settingsURL options:@{} completionHandler:nil];
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        strongSelf->_pendingWiFiSettingsChoice = YES;
+        NSArray<NSString *> *candidateURLs = @[@"App-Prefs:root=WIFI", @"prefs:root=WIFI", @"App-Prefs:WIFI"];
+        for (NSString *candidate in candidateURLs) {
+            NSURL *settingsURL = [NSURL URLWithString:candidate];
+            if (settingsURL && [[UIApplication sharedApplication] canOpenURL:settingsURL]) {
+                [[UIApplication sharedApplication] openURL:settingsURL options:@{} completionHandler:nil];
+                break;
+            }
         }
     }]];
 

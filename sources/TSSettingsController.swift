@@ -22,6 +22,13 @@ import UIKit
         self.collectionView.reloadData()
     }
 
+    @objc open func hideEmbeddedChrome() {
+        self.titleLabel.isHidden = true
+        self.closeButton.isHidden = true
+        self.collectionView.contentInset = UIEdgeInsets(top: 0, left: self.collectionView.contentInset.left, bottom: 24, right: self.collectionView.contentInset.right)
+        self.view.setNeedsLayout()
+    }
+
     open override func settingsCount() -> Int {
         return TSSettingsIndex.allCases.count
     }
