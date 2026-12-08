@@ -118,8 +118,8 @@ static uint8_t HUD_SHOW_UPLOAD_SPEED = 1;
 static uint8_t HUD_SHOW_DOWNLOAD_SPEED = 1;
 static uint8_t HUD_SHOW_DOWNLOAD_SPEED_FIRST = 1;
 static uint8_t HUD_SHOW_SECOND_SPEED_IN_NEW_LINE = 0;
-static const char *HUD_UPLOAD_PREFIX = "▲";
-static const char *HUD_DOWNLOAD_PREFIX = "▼";
+static const char *HUD_UPLOAD_PREFIX = "上传";
+static const char *HUD_DOWNLOAD_PREFIX = "下载";
 
 typedef struct {
     uint64_t inputBytes;
@@ -492,9 +492,11 @@ static NSString *HUDReadWiFiSSID(void)
 @property (nonatomic, assign) double cellularLastRawBytes;
 @property (nonatomic, assign) double wifiLastRawBytes;
 @property (nonatomic, assign) NSTimeInterval lastPersistTime;
+@property (nonatomic, assign) NSTimeInterval lastPlistModificationTime;
 @property (nonatomic, assign) BOOL needsPersist;
 
 - (void)reload;
+- (void)reloadIfChanged;
 - (void)refreshNetworkContext;
 - (void)accumulateSeparatedBytes:(SeparatedBytes)bytes;
 - (BOOL)activeHasQuota;
@@ -536,6 +538,22 @@ static NSString *HUDReadWiFiSSID(void)
     self.needsPersist = NO;
 
     [self refreshNetworkContext];
+}
+
+/* The HUD is a long-lived process: when the app writes the quota plist the reload
+   notification is not guaranteed to reach us (different sandbox, notify coalescing).
+   Watching the file date is a cheap safety net so a freshly configured Wi-Fi tank
+   shows up within a couple of seconds no matter what. */
+- (void)reloadIfChanged
+{
+    NSString *path = HUD_QUOTA_PLIST_PATH;
+    NSDate *date = [[[NSFileManager defaultManager] attributesOfItemAtPath:path error:NULL] objectForKey:NSFileModificationDate];
+    NSTimeInterval stamp = date ? [date timeIntervalSinceReferenceDate] : 0.0;
+    if (fabs(stamp - self.lastPlistModificationTime) < 0.5) {
+        return;
+    }
+    self.lastPlistModificationTime = stamp;
+    [self reload];
 }
 
 - (NSMutableDictionary *)wifiProfileForSSID:(NSString *)ssid create:(BOOL)create
@@ -697,26 +715,20 @@ static NSString *HUDReadWiFiSSID(void)
 
 - (BOOL)activeHasQuota
 {
-    if (!self.enabled) {
-        return NO;
-    }
     if (self.networkKind == HUDNetworkKindCellular) {
-        return self.cellularTotalBytes > 0;
+        /* Cellular only counts when the user switched the statistics on. */
+        return (self.enabled && self.cellularTotalBytes > 0);
     }
-    if (self.networkKind == HUDNetworkKindWiFi) {
-        return [self activeTotalBytes] > 0.0;
+
+    /* Wi-Fi (or an unresolved network while Wi-Fi profiles exist): a configured
+       profile is enough. The tank used to stay hidden because "use quota" was off
+       or the SSID could not be read, even though the user had typed a quota in. */
+    if ([self activeTotalBytes] > 0.0) {
+        return YES;
     }
-    /* If the interface kind cannot be resolved but a Wi-Fi profile exists, do
-       not hide the quota: the counters still arrive on the en* interface. */
-    if (self.networkKind == HUDNetworkKindNone) {
-        for (NSString *key in self.wifiProfiles) {
-            id entry = [self.wifiProfiles objectForKey:key];
-            if ([[entry objectForKey:HUD_QUOTA_PROFILE_TOTAL_KEY] doubleValue] > 0.0) {
-                return YES;
-            }
-        }
-    }
-    return NO;
+    /* Nothing configured for Wi-Fi: fall back to the cellular quota so the tank
+       does not vanish when the interface kind cannot be resolved. */
+    return (self.enabled && self.cellularTotalBytes > 0);
 }
 
 - (double)activeTotalBytes
@@ -737,6 +749,9 @@ static NSString *HUDReadWiFiSSID(void)
         if (entryTotal > 0.0) {
             total += entryTotal;
         }
+    }
+    if (total <= 0.0 && self.networkKind == HUDNetworkKindNone) {
+        return self.cellularTotalBytes;
     }
     return total;
 }
@@ -1032,11 +1047,11 @@ static CGFloat HUDFixedCapsuleLabelWidth(void)
     UIFont *speedFont = [UIFont monospacedDigitSystemFontOfSize:HUD_FONT_SIZE weight:HUD_FONT_WEIGHT];
     UIFont *quotaFont = [UIFont monospacedDigitSystemFontOfSize:MAX(HUD_FONT_SIZE - 3.0, 6.0) weight:HUD_FONT_WEIGHT];
 
-    NSString *speedSample = (HUD_SHOW_UPLOAD_SPEED ? @"↑ 8.8 KB ↓ 8.8 KB" : @"▼ 8.8 KB");
+    NSString *speedSample = (HUD_SHOW_UPLOAD_SPEED ? @"上传 8.8KB\t下载 8.8KB" : @"下载 8.8KB");
     CGFloat widthText = [speedSample sizeWithAttributes:@{ NSFontAttributeName: speedFont }].width;
     widthText = MAX(widthText, [@"可用 99.96 GB" sizeWithAttributes:@{ NSFontAttributeName: quotaFont }].width);
 
-    return MIN(MAX(ceil(widthText) + 6.0, 36.0), 64.0);
+    return MIN(MAX(ceil(widthText) + 8.0, 44.0), 104.0);
 }
 static BOOL shouldUpdateSpeedLabel;
 static uint64_t prevOutputBytes = 0, prevInputBytes = 0;
@@ -1336,9 +1351,9 @@ static const CACornerMask kCornerMaskAll = kCALayerMinXMinYCorner | kCALayerMaxX
     BOOL usesBitrate = [self usesBitrate];
     HUD_DATA_UNIT = usesBitrate;
 
-    BOOL usesArrowPrefixes = [self usesArrowPrefixes];
-    HUD_UPLOAD_PREFIX = (usesArrowPrefixes ? "↑" : "▲");
-    HUD_DOWNLOAD_PREFIX = (usesArrowPrefixes ? "↓" : "▼");
+    /* Text prefixes instead of arrows: 上传 / 下载 read better on a Chinese UI. */
+    HUD_UPLOAD_PREFIX = "上传";
+    HUD_DOWNLOAD_PREFIX = "下载";
 
     BOOL usesCustomFontSize = [self usesCustomFontSize];
     if (!usesCustomFontSize) {
@@ -1579,7 +1594,12 @@ static const CACornerMask kCornerMaskAll = kCALayerMinXMinYCorner | kCALayerMaxX
        in there throws, the speed label simply keeps working without the tank. */
     @try {
         static NSTimeInterval lastNetworkRefreshTime = 0;
+        static NSTimeInterval lastQuotaReloadTime = 0;
         NSTimeInterval now = [NSDate timeIntervalSinceReferenceDate];
+        if ((now - lastQuotaReloadTime) > 2.0) {
+            lastQuotaReloadTime = now;
+            [gQuotaStore reloadIfChanged];
+        }
         if ((now - lastNetworkRefreshTime) > 3.0) {
             lastNetworkRefreshTime = now;
             [gQuotaStore refreshNetworkContext];

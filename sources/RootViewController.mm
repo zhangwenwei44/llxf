@@ -312,6 +312,7 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
         [_mainButton setTitleColor:[UIColor colorWithWhite:0.12 alpha:1.0] forState:UIControlStateNormal];
     }
     [self.backgroundView addSubview:_mainButton];
+    _mainButton.hidden = YES;
 
     UILabel *titleLabel = [[UILabel alloc] init];
     titleLabel.text = NSLocalizedString(@"多功能网速悬浮", @"Home title");
@@ -331,12 +332,11 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
 
     [_mainButton setTranslatesAutoresizingMaskIntoConstraints:NO];
     [NSLayoutConstraint activateConstraints:@[
-        [titleLabel.bottomAnchor constraintEqualToAnchor:_mainButton.topAnchor constant:-24.0],
+        [titleLabel.topAnchor constraintEqualToAnchor:safeArea.topAnchor constant:56.0],
         [titleLabel.centerXAnchor constraintEqualToAnchor:safeArea.centerXAnchor],
         [subtitleLabel.topAnchor constraintEqualToAnchor:titleLabel.bottomAnchor constant:8.0],
         [subtitleLabel.centerXAnchor constraintEqualToAnchor:safeArea.centerXAnchor],
         [_mainButton.centerXAnchor constraintEqualToAnchor:safeArea.centerXAnchor],
-        [_mainButton.topAnchor constraintEqualToAnchor:subtitleLabel.bottomAnchor constant:20.0],
     ]];
 
     _settingsButton = [UIButton buttonWithType:UIButtonTypeSystem];
@@ -390,7 +390,7 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
     [_settingsController didMoveToParentViewController:self];
 
     [NSLayoutConstraint activateConstraints:@[
-        [_settingsController.view.topAnchor constraintEqualToAnchor:_mainButton.bottomAnchor constant:24.0],
+        [_settingsController.view.topAnchor constraintEqualToAnchor:subtitleLabel.bottomAnchor constant:24.0],
         [_settingsController.view.leadingAnchor constraintEqualToAnchor:safeArea.leadingAnchor constant:0.0],
         [_settingsController.view.trailingAnchor constraintEqualToAnchor:safeArea.trailingAnchor constant:0.0],
         [_settingsController.view.bottomAnchor constraintEqualToAnchor:safeArea.bottomAnchor constant:-16.0],
@@ -780,6 +780,10 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
 
 - (BOOL)settingHighlightedWithKey:(NSString * _Nonnull)key
 {
+    if ([key isEqualToString:@"hudSwitch"]) {
+        return [self isHUDEnabled];
+    }
+
     if ([key isEqualToString:HUDUserDefaultsKeyUsesDataQuota]) {
         return [[QuotaLoadDictionary() objectForKey:HUDUserDefaultsKeyUsesDataQuota] boolValue];
     }
@@ -804,6 +808,12 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
 
 - (void)settingDidSelectWithKey:(NSString * _Nonnull)key
 {
+    if ([key isEqualToString:@"hudSwitch"])
+    {
+        [self tapMainButton:_mainButton];
+        return;
+    }
+
     if ([key isEqualToString:HUDUserDefaultsKeyUsesDataQuota])
     {
         NSMutableDictionary *quota = QuotaLoadDictionary();

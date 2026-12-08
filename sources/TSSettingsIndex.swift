@@ -84,7 +84,8 @@ enum HUDQuotaInfo {
 }
 
 enum TSSettingsIndex: Int, CaseIterable {
-    case usesDataQuota = 0
+    case hudSwitch = 0
+    case usesDataQuota
     case cellularQuotaTotalBytes
     case wifiQuotaManage
     case resetDataQuotaUsage
@@ -101,6 +102,8 @@ enum TSSettingsIndex: Int, CaseIterable {
 
     var key: String {
         switch self {
+        case .hudSwitch:
+            return "hudSwitch"
         case .passthroughMode:
             return HUDUserDefaultsKeyPassthroughMode
         case .keepInPlace:
@@ -134,6 +137,8 @@ enum TSSettingsIndex: Int, CaseIterable {
 
     var title: String {
         switch self {
+        case .hudSwitch:
+            return "悬浮窗开关"
         case .passthroughMode:
             return NSLocalizedString("Pass-through", comment: "TSSettingsIndex")
         case .keepInPlace:
@@ -167,6 +172,8 @@ enum TSSettingsIndex: Int, CaseIterable {
 
     func subtitle(highlighted: Bool, restartRequired: Bool) -> String {
         switch self {
+        case .hudSwitch:
+            return highlighted ? "已打开" : "已关闭"
         case .passthroughMode:
             if restartRequired {
                 return NSLocalizedString("Re-open to apply", comment: "TSSettingsIndex")

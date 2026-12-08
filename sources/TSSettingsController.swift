@@ -90,6 +90,9 @@ import UIKit
 
     open override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
         super.traitCollectionDidChange(previousTraitCollection)
+        /* Embedded on the home page the list must survive a light/dark flip; only
+           the old modal presentation relies on dismissing itself. */
+        if self.parent != nil { return }
         if previousTraitCollection?.userInterfaceStyle != self.traitCollection.userInterfaceStyle {
             self.dismiss(animated: true, completion: nil)
         }
