@@ -37,10 +37,20 @@ jobs:
           path: packages/*.tipa
           if-no-files-found: error
 
-      - name: Publish release with .tipa
+      - name: Publish build release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "build-${{ github.run_number }}" packages/*.tipa \
             --title "TrollSpeed 悬浮窗背景版 #${{ github.run_number }}" \
             --notes "自动构建：短胶囊、自定义颜色、自定义 WiFi 名称、外观/尺寸/前缀选择器。"
+
+      - name: Publish stable 1.11.32 release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view v1.11.32-quota >/dev/null 2>&1 \
+            || gh release create v1.11.32-quota \
+              --title "TrollSpeed 1.11.32 · 流量统计(液体悬浮窗)" \
+              --notes "1.11.32：短胶囊、六款液体颜色自定义、WiFi 显示名称自定义；外观/尺寸(较小·标准·较大)/前缀改为点选。"
+          gh release upload v1.11.32-quota packages/*.tipa --clobber
