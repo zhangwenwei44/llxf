@@ -1,0 +1,309 @@
+diff --git a/sources/RootViewController.mm b/sources/RootViewController.mm
+index b7301bf..ed38c4f 100644
+--- a/sources/RootViewController.mm
++++ b/sources/RootViewController.mm
+@@ -97,6 +97,42 @@ static NSMutableDictionary *QuotaMutableWiFiProfiles(NSMutableDictionary *dictio
+     return result;
+ }
+ 
++/* Liquid tank color presets, kept in sync with the HUD side. Index 0 is emerald green. */
++static NSArray<NSString *> *AppLiquidColorNames(void)
++{
++    return @[@"翡翠绿", @"海洋蓝", @"梦幻紫", @"落日橙", @"玫红", @"青碧"];
++}
++
++static NSArray<UIColor *> *AppLiquidColorPair(NSInteger index)
++{
++    switch (index) {
++        case 1: return @[ [UIColor colorWithRed:0.45 green:0.78 blue:1.00 alpha:1.00],
++                          [UIColor colorWithRed:0.16 green:0.48 blue:0.95 alpha:1.00] ];
++        case 2: return @[ [UIColor colorWithRed:0.78 green:0.60 blue:1.00 alpha:1.00],
++                          [UIColor colorWithRed:0.50 green:0.28 blue:0.92 alpha:1.00] ];
++        case 3: return @[ [UIColor colorWithRed:1.00 green:0.78 blue:0.42 alpha:1.00],
++                          [UIColor colorWithRed:0.95 green:0.48 blue:0.16 alpha:1.00] ];
++        case 4: return @[ [UIColor colorWithRed:1.00 green:0.55 blue:0.62 alpha:1.00],
++                          [UIColor colorWithRed:0.92 green:0.20 blue:0.38 alpha:1.00] ];
++        case 5: return @[ [UIColor colorWithRed:0.40 green:0.95 blue:0.90 alpha:1.00],
++                          [UIColor colorWithRed:0.12 green:0.70 blue:0.72 alpha:1.00] ];
++        case 0:
++        default: return @[ [UIColor colorWithRed:0.22 green:0.92 blue:0.52 alpha:1.00],
++                           [UIColor colorWithRed:0.03 green:0.60 blue:0.34 alpha:1.00] ];
++    }
++}
++
++static NSInteger AppReadLiquidColorIndex(void)
++{
++    NSDictionary *defaults = [NSDictionary dictionaryWithContentsOfFile:(ROOT_PATH_NS_VAR(USER_DEFAULTS_PATH))];
++    NSNumber *index = [defaults objectForKey:HUDUserDefaultsKeyLiquidColorIndex];
++    if (index != nil) {
++        NSInteger value = [index integerValue];
++        if (value >= 0 && value <= 5) { return value; }
++    }
++    return 0;
++}
++
+ static NSString *QuotaFormattedBytes(double bytes)
+ {
+     if (bytes <= 0) {
+@@ -433,9 +469,12 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
+     CGContextSaveGState(context);
+     [path addClip];
+ 
++    NSArray<UIColor *> *pair = AppLiquidColorPair(AppReadLiquidColorIndex());
++    UIColor *cardLeft = [[pair firstObject] colorWithAlphaComponent:0.95];
++    UIColor *cardRight = [[pair lastObject] colorWithAlphaComponent:0.95];
+     CGGradientRef gradient = CGGradientCreateWithColors(NULL,
+-        (__bridge CFArrayRef)@[ (__bridge id)[UIColor colorWithRed:0.22 green:0.92 blue:0.52 alpha:0.95].CGColor,
+-                                (__bridge id)[UIColor colorWithRed:0.03 green:0.60 blue:0.34 alpha:0.95].CGColor ],
++        (__bridge CFArrayRef)@[ (__bridge id)cardLeft.CGColor,
++                                (__bridge id)cardRight.CGColor ],
+         (CGFloat[]){ 0.0, 1.0 });
+     CGContextDrawLinearGradient(context, gradient, CGPointMake(0, baseY), CGPointMake(0, h), 0);
+     CGGradientRelease(gradient);
+@@ -1075,6 +1114,60 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
+     [self saveUserDefaults];
+ }
+ 
++- (NSInteger)liquidColorIndex
++{
++    [self loadUserDefaults:NO];
++    NSNumber *index = [_userDefaults objectForKey:HUDUserDefaultsKeyLiquidColorIndex];
++    if (index != nil) {
++        NSInteger value = [index integerValue];
++        if (value >= 0 && value <= 5) { return value; }
++    }
++    return 0;
++}
++
++- (void)setLiquidColorIndex:(NSInteger)index
++{
++    [self loadUserDefaults:NO];
++    [_userDefaults setObject:@(index) forKey:HUDUserDefaultsKeyLiquidColorIndex];
++    [self saveUserDefaults];
++}
++
++- (NSInteger)fontSizeMode
++{
++    [self loadUserDefaults:NO];
++    NSNumber *mode = [_userDefaults objectForKey:HUDUserDefaultsKeyFontSizeMode];
++    if (mode != nil) {
++        NSInteger value = [mode integerValue];
++        if (value >= 0 && value <= 2) { return value; }
++    }
++    return [self usesLargeFont] ? 2 : 1;
++}
++
++- (void)setFontSizeMode:(NSInteger)mode
++{
++    [self loadUserDefaults:NO];
++    [_userDefaults setObject:@(mode) forKey:HUDUserDefaultsKeyFontSizeMode];
++    [self saveUserDefaults];
++}
++
++- (NSString *)wifiDisplayName
++{
++    NSMutableDictionary *quota = QuotaLoadDictionary();
++    id name = [quota objectForKey:HUDUserDefaultsKeyWifiDisplayName];
++    return ([name isKindOfClass:[NSString class]] && [name length] > 0) ? name : nil;
++}
++
++- (void)setWifiDisplayName:(NSString *)name
++{
++    NSMutableDictionary *quota = QuotaLoadDictionary();
++    if ([name length] > 0) {
++        [quota setObject:name forKey:HUDUserDefaultsKeyWifiDisplayName];
++    } else {
++        [quota removeObjectForKey:HUDUserDefaultsKeyWifiDisplayName];
++    }
++    QuotaSaveDictionary(quota);
++}
++
+ - (BOOL)usesRotation
+ {
+     [self loadUserDefaults:NO];
+@@ -1295,6 +1388,36 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
+         return;
+     }
+ 
++    if ([key isEqualToString:HUDUserDefaultsKeyUsesInvertedColor])
++    {
++        [self presentAppearanceChooser];
++        return;
++    }
++
++    if ([key isEqualToString:HUDUserDefaultsKeyUsesLargeFont])
++    {
++        [self presentFontSizeChooser];
++        return;
++    }
++
++    if ([key isEqualToString:HUDUserDefaultsKeyUsesArrowPrefixes])
++    {
++        [self presentPrefixChooser];
++        return;
++    }
++
++    if ([key isEqualToString:HUDUserDefaultsKeyLiquidColorIndex])
++    {
++        [self presentColorChooser];
++        return;
++    }
++
++    if ([key isEqualToString:HUDUserDefaultsKeyWifiDisplayName])
++    {
++        [self presentWiFiDisplayNameEditor];
++        return;
++    }
++
+     if ([key isEqualToString:@"freePosition"])
+     {
+         HUDPresetPosition selectedMode = [self selectedModeForCurrentOrientation];
+@@ -1898,6 +2021,148 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
+     [presenter presentViewController:alertController animated:YES completion:nil];
+ }
+ 
++- (void)presentAppearanceChooser
++{
++    UIViewController *presenter = self.presentedViewController ?: self;
++    BOOL inverted = [self usesInvertedColor];
++
++    UIAlertController *alertController = [UIAlertController alertControllerWithTitle:@"外观"
++                                                                             message:nil
++                                                                      preferredStyle:UIAlertControllerStyleActionSheet];
++    __weak typeof(self) weakSelf = self;
++
++    [alertController addAction:[UIAlertAction actionWithTitle:(!inverted ? @"✓ 经典" : @"经典")
++                                                        style:UIAlertActionStyleDefault
++                                                      handler:^(UIAlertAction *action) {
++        [weakSelf setUsesInvertedColor:NO];
++        [weakSelf refreshPresentedSettingsController:presenter];
++    }]];
++    [alertController addAction:[UIAlertAction actionWithTitle:(inverted ? @"✓ 反转" : @"反转")
++                                                        style:UIAlertActionStyleDefault
++                                                      handler:^(UIAlertAction *action) {
++        [weakSelf setUsesInvertedColor:YES];
++        [weakSelf refreshPresentedSettingsController:presenter];
++    }]];
++    [alertController addAction:[UIAlertAction actionWithTitle:NSLocalizedString(@"Cancel", nil)
++                                                        style:UIAlertActionStyleCancel
++                                                      handler:nil]];
++
++    [presenter presentViewController:alertController animated:YES completion:nil];
++}
++
++- (void)presentPrefixChooser
++{
++    UIViewController *presenter = self.presentedViewController ?: self;
++    BOOL arrow = [self usesArrowPrefixes];
++
++    UIAlertController *alertController = [UIAlertController alertControllerWithTitle:@"前缀"
++                                                                             message:nil
++                                                                      preferredStyle:UIAlertControllerStyleActionSheet];
++    __weak typeof(self) weakSelf = self;
++
++    [alertController addAction:[UIAlertAction actionWithTitle:(arrow ? @"✓ ↑↓" : @"↑↓")
++                                                        style:UIAlertActionStyleDefault
++                                                      handler:^(UIAlertAction *action) {
++        [weakSelf setUsesArrowPrefixes:YES];
++        [weakSelf refreshPresentedSettingsController:presenter];
++    }]];
++    [alertController addAction:[UIAlertAction actionWithTitle:(!arrow ? @"✓ ▲▼" : @"▲▼")
++                                                        style:UIAlertActionStyleDefault
++                                                      handler:^(UIAlertAction *action) {
++        [weakSelf setUsesArrowPrefixes:NO];
++        [weakSelf refreshPresentedSettingsController:presenter];
++    }]];
++    [alertController addAction:[UIAlertAction actionWithTitle:NSLocalizedString(@"Cancel", nil)
++                                                        style:UIAlertActionStyleCancel
++                                                      handler:nil]];
++
++    [presenter presentViewController:alertController animated:YES completion:nil];
++}
++
++- (void)presentFontSizeChooser
++{
++    UIViewController *presenter = self.presentedViewController ?: self;
++    NSInteger mode = [self fontSizeMode];
++
++    UIAlertController *alertController = [UIAlertController alertControllerWithTitle:@"尺寸"
++                                                                             message:nil
++                                                                      preferredStyle:UIAlertControllerStyleActionSheet];
++    __weak typeof(self) weakSelf = self;
++
++    NSArray<NSNumber *> *modes = @[@(0), @(1), @(2)];
++    NSArray<NSString *> *labels = @[@"较小", @"标准", @"较大"];
++    for (NSInteger i = 0; i < modes.count; i++) {
++        NSInteger value = [modes[i] integerValue];
++        NSString *title = (value == mode) ? [NSString stringWithFormat:@"✓ %@", labels[i]] : labels[i];
++        [alertController addAction:[UIAlertAction actionWithTitle:title
++                                                            style:UIAlertActionStyleDefault
++                                                          handler:^(UIAlertAction *action) {
++            [weakSelf setFontSizeMode:value];
++            [weakSelf refreshPresentedSettingsController:presenter];
++        }]];
++    }
++    [alertController addAction:[UIAlertAction actionWithTitle:NSLocalizedString(@"Cancel", nil)
++                                                        style:UIAlertActionStyleCancel
++                                                      handler:nil]];
++
++    [presenter presentViewController:alertController animated:YES completion:nil];
++}
++
++- (void)presentColorChooser
++{
++    UIViewController *presenter = self.presentedViewController ?: self;
++    NSInteger index = [self liquidColorIndex];
++    NSArray<NSString *> *names = AppLiquidColorNames();
++
++    UIAlertController *alertController = [UIAlertController alertControllerWithTitle:@"颜色"
++                                                                             message:nil
++                                                                      preferredStyle:UIAlertControllerStyleActionSheet];
++    __weak typeof(self) weakSelf = self;
++
++    for (NSInteger i = 0; i < names.count; i++) {
++        NSString *title = (i == index) ? [NSString stringWithFormat:@"✓ %@", names[i]] : names[i];
++        [alertController addAction:[UIAlertAction actionWithTitle:title
++                                                            style:UIAlertActionStyleDefault
++                                                          handler:^(UIAlertAction *action) {
++            [weakSelf setLiquidColorIndex:i];
++            [weakSelf refreshPresentedSettingsController:presenter];
++        }]];
++    }
++    [alertController addAction:[UIAlertAction actionWithTitle:NSLocalizedString(@"Cancel", nil)
++                                                        style:UIAlertActionStyleCancel
++                                                      handler:nil]];
++
++    [presenter presentViewController:alertController animated:YES completion:nil];
++}
++
++- (void)presentWiFiDisplayNameEditor
++{
++    UIViewController *presenter = self.presentedViewController ?: self;
++    NSString *current = [self wifiDisplayName] ?: @"";
++
++    UIAlertController *alertController = [UIAlertController alertControllerWithTitle:@"WiFi 名称"
++                                                                             message:@"悬浮窗与卡片显示的自定义名称，留空则恢复默认"
++                                                                      preferredStyle:UIAlertControllerStyleAlert];
++    [alertController addTextFieldWithConfigurationHandler:^(UITextField *textField) {
++        textField.text = current;
++        textField.placeholder = @"例如：家里的 WiFi";
++    }];
++
++    __weak typeof(self) weakSelf = self;
++    [alertController addAction:[UIAlertAction actionWithTitle:NSLocalizedString(@"Cancel", nil)
++                                                        style:UIAlertActionStyleCancel
++                                                      handler:nil]];
++    [alertController addAction:[UIAlertAction actionWithTitle:NSLocalizedString(@"Save", nil)
++                                                        style:UIAlertActionStyleDefault
++                                                      handler:^(UIAlertAction *action) {
++        NSString *text = alertController.textFields.firstObject.text ?: @"";
++        [weakSelf setWifiDisplayName:[text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]]];
++        [weakSelf refreshPresentedSettingsController:presenter];
++    }]];
++
++    [presenter presentViewController:alertController animated:YES completion:nil];
++}
++
+ #pragma mark - Home quota cards
+ 
+ - (void)refreshQuotaCards
