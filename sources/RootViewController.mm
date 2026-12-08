@@ -235,7 +235,7 @@ static NSString *QuotaReadCurrentWiFiSSIDViaMobileWiFi(void)
         if (info) {
             CFRelease(info);
         }
-        return name.length > 0 ? QuotaTrimmedSSID(name) : nil;
+        return name.length > 0 ? [name stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] : nil;
     } @catch (__unused NSException *exception) {
         return nil;
     }
