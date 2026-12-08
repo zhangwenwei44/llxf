@@ -17,7 +17,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Apply 1.11.32 source patches
+      - name: Apply 1.11.33 source patches
         run: |
           git apply patches/HUDRootViewController.patch
           git apply patches/RootViewController.patch
@@ -43,14 +43,14 @@ jobs:
         run: |
           gh release create "build-${{ github.run_number }}" packages/*.tipa \
             --title "TrollSpeed 悬浮窗背景版 #${{ github.run_number }}" \
-            --notes "自动构建：短胶囊、自定义颜色、自定义 WiFi 名称、外观/尺寸/前缀选择器。"
+            --notes "自动构建：大卡片液体起伏加大并跟随重力倾斜；胶囊更短固定；配额字号对齐网速；颜色同步开关；前缀箭头生效。"
 
-      - name: Publish stable 1.11.32 release
+      - name: Publish stable 1.11.33 release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view v1.11.32-quota >/dev/null 2>&1 \
-            || gh release create v1.11.32-quota \
-              --title "TrollSpeed 1.11.32 · 流量统计(液体悬浮窗)" \
-              --notes "1.11.32：短胶囊、六款液体颜色自定义、WiFi 显示名称自定义；外观/尺寸(较小·标准·较大)/前缀改为点选。"
-          gh release upload v1.11.32-quota packages/*.tipa --clobber
+          gh release view v1.11.33-quota >/dev/null 2>&1 \
+            || gh release create v1.11.33-quota \
+              --title "TrollSpeed 1.11.33 · 流量统计(液体悬浮窗)" \
+              --notes "1.11.33：大卡片液体起伏加大并跟随手机重力倾斜；悬浮胶囊进一步缩短且尺寸固定不随字号伸缩；配额已用数字字号与网速一致；所选液体颜色同步到设置开关；修复前缀箭头(↑↓/▲▼)不生效。"
+          gh release upload v1.11.33-quota packages/*.tipa --clobber
