@@ -17,6 +17,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Apply 1.11.32 source patches
+        run: |
+          git apply patches/HUDRootViewController.patch
+          git apply patches/RootViewController.patch
+
       - name: Show Xcode version
         run: xcodebuild -version
 
@@ -38,4 +43,4 @@ jobs:
         run: |
           gh release create "build-${{ github.run_number }}" packages/*.tipa \
             --title "TrollSpeed 悬浮窗背景版 #${{ github.run_number }}" \
-            --notes "自动构建：悬浮窗新增磨砂极光玻璃背景（含液体流量条）。"
+            --notes "自动构建：短胶囊、自定义颜色、自定义 WiFi 名称、外观/尺寸/前缀选择器。"
