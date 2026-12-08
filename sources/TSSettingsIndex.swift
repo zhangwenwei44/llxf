@@ -63,6 +63,11 @@ enum HUDQuotaInfo {
         return (ssid?.isEmpty == false) ? ssid : nil
     }
 
+    static var wifiDisplayName: String? {
+        let name = dictionary[HUDUserDefaultsKeyWifiDisplayName] as? String
+        return (name?.isEmpty == false) ? name : nil
+    }
+
     static func wifiProfileTotal(_ ssid: String) -> Double {
         (wifiProfiles[ssid]?["total"] as? NSNumber)?.doubleValue ?? 0
     }
@@ -83,6 +88,42 @@ enum HUDQuotaInfo {
     }
 }
 
+enum HUDAppearance {
+
+    private static let defaultsPlistPath = "/var/mobile/Library/Preferences/ch.xxtou.hudapp.plist"
+
+    private static var dictionary: [String: Any] {
+        if let contents = NSDictionary(contentsOfFile: defaultsPlistPath) as? [String: Any] {
+            return contents
+        }
+        if let library = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask).first {
+            let fallback = library.appendingPathComponent("ch.xxtou.hudapp.plist").path
+            if let contents = NSDictionary(contentsOfFile: fallback) as? [String: Any] {
+                return contents
+            }
+        }
+        return [:]
+    }
+
+    static var liquidColorIndex: Int {
+        let raw = dictionary[HUDUserDefaultsKeyLiquidColorIndex] as? NSNumber
+        if let value = raw?.intValue, value >= 0 && value <= 5 { return value }
+        return 0
+    }
+
+    static var fontSizeMode: Int {
+        let raw = dictionary[HUDUserDefaultsKeyFontSizeMode] as? NSNumber
+        if let value = raw?.intValue, value >= 0 && value <= 2 { return value }
+        /* Migrate the legacy two-state large-font toggle into the three-way mode. */
+        let large = (dictionary[HUDUserDefaultsKeyUsesLargeFont] as? NSNumber)?.boolValue ?? false
+        return large ? 2 : 1
+    }
+
+    static var colorNames: [String] {
+        return ["翡翠绿", "海洋蓝", "梦幻紫", "落日橙", "玫红", "青碧"]
+    }
+}
+
 enum TSSettingsIndex: Int, CaseIterable {
     case hudSwitch = 0
     case usesDataQuota
@@ -100,10 +141,14 @@ enum TSSettingsIndex: Int, CaseIterable {
     case usesLargeFont
     case usesArrowPrefixes
     case usesBitrate
+    case liquidColor
+    case wifiDisplayName
 
     var isSwitch: Bool {
         switch self {
-        case .cellularQuotaTotalBytes, .wifiQuotaManage, .resetDataQuotaUsage, .clearAllData, .usesBitrate:
+        case .cellularQuotaTotalBytes, .wifiQuotaManage, .resetDataQuotaUsage, .clearAllData,
+             .usesBitrate, .usesInvertedColor, .usesLargeFont, .usesArrowPrefixes,
+             .liquidColor, .wifiDisplayName:
             return false
         default:
             return true
@@ -132,6 +177,10 @@ enum TSSettingsIndex: Int, CaseIterable {
             return HUDUserDefaultsKeyUsesArrowPrefixes
         case .usesBitrate:
             return HUDUserDefaultsKeyUsesBitrate
+        case .liquidColor:
+            return HUDUserDefaultsKeyLiquidColorIndex
+        case .wifiDisplayName:
+            return HUDUserDefaultsKeyWifiDisplayName
         case .usesDataQuota:
             return HUDUserDefaultsKeyUsesDataQuota
         case .cellularQuotaTotalBytes:
@@ -169,6 +218,10 @@ enum TSSettingsIndex: Int, CaseIterable {
             return NSLocalizedString("Prefixes", comment: "TSSettingsIndex")
         case .usesBitrate:
             return NSLocalizedString("Unit", comment: "TSSettingsIndex")
+        case .liquidColor:
+            return "颜色"
+        case .wifiDisplayName:
+            return "WiFi 名称"
         case .usesDataQuota:
             return "流量统计"
         case .cellularQuotaTotalBytes:
@@ -203,11 +256,21 @@ enum TSSettingsIndex: Int, CaseIterable {
         case .usesRotation:
             return highlighted ? NSLocalizedString("Follow", comment: "TSSettingsIndex") : NSLocalizedString("Hide", comment: "TSSettingsIndex")
         case .usesLargeFont:
-            return highlighted ? NSLocalizedString("Large", comment: "TSSettingsIndex") : NSLocalizedString("Standard", comment: "TSSettingsIndex")
+            switch HUDAppearance.fontSizeMode {
+            case 0: return "较小"
+            case 2: return "较大"
+            default: return "标准"
+            }
         case .usesArrowPrefixes:
             return highlighted ? NSLocalizedString("↑↓", comment: "TSSettingsIndex") : NSLocalizedString("▲▼", comment: "TSSettingsIndex")
         case .usesBitrate:
             return highlighted ? NSLocalizedString("b/s", comment: "TSSettingsIndex") : NSLocalizedString("B/s", comment: "TSSettingsIndex")
+        case .liquidColor:
+            let index = HUDAppearance.liquidColorIndex
+            let names = HUDAppearance.colorNames
+            return names.indices.contains(index) ? names[index] : names[0]
+        case .wifiDisplayName:
+            return HUDQuotaInfo.wifiDisplayName ?? "已连接WiFi"
         case .usesDataQuota:
             return highlighted ? "开" : "关"
         case .cellularQuotaTotalBytes:
