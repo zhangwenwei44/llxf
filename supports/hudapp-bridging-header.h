@@ -62,4 +62,13 @@ static HUDUserDefaultsKey const HUDUserDefaultsKeyUsesCustomOffset = @"usesCusto
 static HUDUserDefaultsKey const HUDUserDefaultsKeyRealCustomOffsetX = @"realCustomOffsetX";
 static HUDUserDefaultsKey const HUDUserDefaultsKeyRealCustomOffsetY = @"realCustomOffsetY";
 
+/* Appearance customization (stored in the HUD user defaults plist) */
+/* Liquid tank color preset index: 0..5, defaults to 0 (emerald green) */
+static HUDUserDefaultsKey const HUDUserDefaultsKeyLiquidColorIndex = @"liquidColorIndex";
+/* Font size mode: 0 = small, 1 = standard, 2 = large, defaults to 1 */
+static HUDUserDefaultsKey const HUDUserDefaultsKeyFontSizeMode = @"fontSizeMode";
+
+/* Custom display name for the Wi-Fi quota card / HUD network name, stored in the quota plist */
+static HUDUserDefaultsKey const HUDUserDefaultsKeyWifiDisplayName = @"wifiDisplayName";
+
 #endif /* hudapp_bridging_header_h */
