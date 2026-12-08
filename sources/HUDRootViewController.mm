@@ -359,17 +359,53 @@ static NSString *formattedQuotaBytes(double bytes)
     return [NSString stringWithFormat:@"%.0f KB", bytes / KILOBYTES];
 }
 
+static NSString *quotaFallbackPath(void)
+{
+    return [[NSSearchPathForDirectoriesInDomains(NSLibraryDirectory, NSUserDomainMask, YES) firstObject] stringByAppendingPathComponent:@"ch.xxtou.hudapp.quota.plist"];
+}
+
+/* Local calendar-day key ("yyyy-MM-dd") used to reset the per-day counter. */
+static NSString *HUDQuotaTodayKey(void)
+{
+    static NSDateFormatter *formatter = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        formatter = [[NSDateFormatter alloc] init];
+        formatter.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
+        formatter.calendar = [NSCalendar calendarWithIdentifier:NSCalendarIdentifierGregorian];
+        formatter.timeZone = [NSTimeZone localTimeZone];
+        formatter.dateFormat = @"yyyy-MM-dd";
+    });
+    return [formatter stringFromDate:[NSDate date]];
+}
+
 static NSMutableDictionary *loadQuotaDictionary(void)
 {
     NSMutableDictionary *result = [NSMutableDictionary dictionary];
-    NSString *fallbackPath = [[NSSearchPathForDirectoriesInDomains(NSLibraryDirectory, NSUserDomainMask, YES) firstObject] stringByAppendingPathComponent:@"ch.xxtou.hudapp.quota.plist"];
-    NSDictionary *fallback = [NSDictionary dictionaryWithContentsOfFile:fallbackPath];
+    NSDictionary *fallback = [NSDictionary dictionaryWithContentsOfFile:quotaFallbackPath()];
+    NSDictionary *dictionary = [NSDictionary dictionaryWithContentsOfFile:(HUD_QUOTA_PLIST_PATH)];
     if ([fallback isKindOfClass:[NSDictionary class]]) {
         [result addEntriesFromDictionary:fallback];
     }
-    NSDictionary *dictionary = [NSDictionary dictionaryWithContentsOfFile:(HUD_QUOTA_PLIST_PATH)];
     if ([dictionary isKindOfClass:[NSDictionary class]]) {
         [result addEntriesFromDictionary:dictionary];
+    }
+
+    /* The Wi-Fi profiles are a nested dictionary. A shallow add above makes one
+       file able to wipe a profile that only the other file just received, so
+       merge the two explicitly: every configured SSID survives regardless of
+       which physical plist it landed in. */
+    NSMutableDictionary *mergedProfiles = [NSMutableDictionary dictionary];
+    NSDictionary *fallbackProfiles = [fallback objectForKey:HUDUserDefaultsKeyWifiQuotaProfiles];
+    NSDictionary *absoluteProfiles = [dictionary objectForKey:HUDUserDefaultsKeyWifiQuotaProfiles];
+    if ([fallbackProfiles isKindOfClass:[NSDictionary class]]) {
+        [mergedProfiles addEntriesFromDictionary:fallbackProfiles];
+    }
+    if ([absoluteProfiles isKindOfClass:[NSDictionary class]]) {
+        [mergedProfiles addEntriesFromDictionary:absoluteProfiles];
+    }
+    if (mergedProfiles.count > 0) {
+        [result setObject:mergedProfiles forKey:HUDUserDefaultsKeyWifiQuotaProfiles];
     }
     return result;
 }
@@ -382,8 +418,7 @@ static void saveQuotaDictionary(NSDictionary *dictionary)
                                                                error:NULL];
     if (data) {
         [data writeToFile:(HUD_QUOTA_PLIST_PATH) atomically:YES];
-        NSString *fallbackPath = [[NSSearchPathForDirectoriesInDomains(NSLibraryDirectory, NSUserDomainMask, YES) firstObject] stringByAppendingPathComponent:@"ch.xxtou.hudapp.quota.plist"];
-        [data writeToFile:fallbackPath atomically:YES];
+        [data writeToFile:quotaFallbackPath() atomically:YES];
     }
 
     NSMutableDictionary *attributes = [NSMutableDictionary dictionary];
@@ -441,6 +476,45 @@ static HUDNetworkKind HUDCurrentNetworkKind(void)
    instead of risking a crash in a private framework. */
 static NSString *HUDReadWiFiSSID(void)
 {
+    /* MobileWiFi does not require the location prompt that makes CaptiveNetwork
+       return nil on iOS 14+. It is loaded defensively so any missing symbol just
+       falls through to CaptiveNetwork below. */
+    @try {
+        typedef void *(*WiFiManagerCreateFunc)(CFAllocatorRef, int);
+        typedef CFDictionaryRef (*WiFiCopyNetworkFunc)(void *);
+        static WiFiManagerCreateFunc createManager = NULL;
+        static WiFiCopyNetworkFunc copyNetwork = NULL;
+        static void *manager = NULL;
+        static dispatch_once_t mobileOnce;
+        dispatch_once(&mobileOnce, ^{
+            void *handle = dlopen("/System/Library/PrivateFrameworks/MobileWiFi.framework/MobileWiFi", RTLD_LAZY);
+            if (handle) {
+                createManager = (WiFiManagerCreateFunc)dlsym(handle, "WiFiManagerClientCreate");
+                copyNetwork = (WiFiCopyNetworkFunc)dlsym(handle, "WiFiManagerClientCopyCurrentNetwork");
+                if (createManager) {
+                    manager = createManager(kCFAllocatorDefault, 0);
+                }
+            }
+        });
+        if (copyNetwork && manager) {
+            CFDictionaryRef info = copyNetwork(manager);
+            if (info) {
+                id ssid = [(__bridge NSDictionary *)info objectForKey:@"SSID_STR"];
+                if (![ssid isKindOfClass:[NSString class]] || [ssid length] == 0) {
+                    ssid = [(__bridge NSDictionary *)info objectForKey:@"SSID"];
+                }
+                NSString *name = [ssid isKindOfClass:[NSString class]] ? [ssid copy] : nil;
+                CFRelease(info);
+                name = [name stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+                if (name.length > 0) {
+                    return name;
+                }
+            }
+        }
+    } @catch (__unused NSException *exception) {
+        /* fall through to CaptiveNetwork */
+    }
+
     typedef CFDictionaryRef (*HUDCopyNetworkInfoFunc)(CFStringRef);
     static HUDCopyNetworkInfoFunc copyNetworkInfo = NULL;
     static dispatch_once_t onceToken;
@@ -490,6 +564,10 @@ static NSString *HUDReadWiFiSSID(void)
 @property (nonatomic, assign) double cellularTotalBytes;
 @property (nonatomic, assign) double cellularUsedBytes;
 @property (nonatomic, assign) double cellularLastRawBytes;
+@property (nonatomic, assign) double cellularTodayUsedBytes;
+@property (nonatomic, copy) NSString *cellularTodayDate;
+@property (nonatomic, strong) NSDate *cellularStartDate;
+@property (nonatomic, strong) NSDate *cellularEndDate;
 @property (nonatomic, assign) double wifiLastRawBytes;
 @property (nonatomic, assign) NSTimeInterval lastPersistTime;
 @property (nonatomic, assign) NSTimeInterval lastPlistModificationTime;
@@ -500,6 +578,9 @@ static NSString *HUDReadWiFiSSID(void)
 - (void)refreshNetworkContext;
 - (void)accumulateSeparatedBytes:(SeparatedBytes)bytes;
 - (BOOL)activeHasQuota;
+- (double)activeWiFiTotalBytes;
+- (double)activeTotalBytes;
+- (double)activeUsedBytes;
 - (double)activeRemainingBytes;
 - (double)activeRemainingFraction;
 - (NSString *)activeNetworkName;
@@ -531,6 +612,14 @@ static NSString *HUDReadWiFiSSID(void)
 
     self.cellularLastRawBytes = [[dictionary objectForKey:HUDUserDefaultsKeyCellularQuotaLastRaw] doubleValue];
 
+    self.cellularTodayUsedBytes = [[dictionary objectForKey:HUDUserDefaultsKeyCellularQuotaTodayUsedBytes] doubleValue];
+    id cellularTodayDate = [dictionary objectForKey:HUDUserDefaultsKeyCellularQuotaTodayDate];
+    self.cellularTodayDate = [cellularTodayDate isKindOfClass:[NSString class]] ? cellularTodayDate : nil;
+    id cellularStartDate = [dictionary objectForKey:HUDUserDefaultsKeyCellularQuotaStartDate];
+    self.cellularStartDate = [cellularStartDate isKindOfClass:[NSDate class]] ? cellularStartDate : nil;
+    id cellularEndDate = [dictionary objectForKey:HUDUserDefaultsKeyCellularQuotaEndDate];
+    self.cellularEndDate = [cellularEndDate isKindOfClass:[NSDate class]] ? cellularEndDate : nil;
+
     NSDictionary *profiles = [dictionary objectForKey:HUDUserDefaultsKeyWifiQuotaProfiles];
     self.wifiProfiles = [profiles isKindOfClass:[NSDictionary class]] ? [profiles mutableCopy] : [NSMutableDictionary dictionary];
 
@@ -546,13 +635,23 @@ static NSString *HUDReadWiFiSSID(void)
    shows up within a couple of seconds no matter what. */
 - (void)reloadIfChanged
 {
-    NSString *path = HUD_QUOTA_PLIST_PATH;
-    NSDate *date = [[[NSFileManager defaultManager] attributesOfItemAtPath:path error:NULL] objectForKey:NSFileModificationDate];
-    NSTimeInterval stamp = date ? [date timeIntervalSinceReferenceDate] : 0.0;
-    if (fabs(stamp - self.lastPlistModificationTime) < 0.5) {
+    /* Watch every physical plist the app can write to. The app is root while the
+       HUD lives inside SpringBoard, so on some devices only one of the two files
+       actually gets the new Wi-Fi profile; a single-path mtime check then never
+       notices the change and the tank stays grey. */
+    NSTimeInterval latest = self.lastPlistModificationTime;
+    NSArray<NSString *> *paths = @[(HUD_QUOTA_PLIST_PATH), quotaFallbackPath()];
+    for (NSString *path in paths) {
+        NSDate *date = [[[NSFileManager defaultManager] attributesOfItemAtPath:path error:NULL] objectForKey:NSFileModificationDate];
+        NSTimeInterval stamp = date ? [date timeIntervalSinceReferenceDate] : 0.0;
+        if (stamp > latest) {
+            latest = stamp;
+        }
+    }
+    if (fabs(latest - self.lastPlistModificationTime) < 0.5) {
         return;
     }
-    self.lastPlistModificationTime = stamp;
+    self.lastPlistModificationTime = latest;
     [self reload];
 }
 
@@ -692,6 +791,12 @@ static NSString *HUDReadWiFiSSID(void)
         double delta = cellularRaw - self.cellularLastRawBytes;
         if (delta > 0 && self.cellularTotalBytes > 0) {
             self.cellularUsedBytes += delta;
+            NSString *today = HUDQuotaTodayKey();
+            if (![self.cellularTodayDate isEqualToString:today]) {
+                self.cellularTodayDate = today;
+                self.cellularTodayUsedBytes = 0.0;
+            }
+            self.cellularTodayUsedBytes += delta;
             self.needsPersist = YES;
         }
     }
@@ -706,6 +811,14 @@ static NSString *HUDReadWiFiSSID(void)
             if (delta > 0) {
                 double used = [[profile objectForKey:HUD_QUOTA_PROFILE_USED_KEY] doubleValue] + delta;
                 [profile setObject:@(used) forKey:HUD_QUOTA_PROFILE_USED_KEY];
+                NSString *today = HUDQuotaTodayKey();
+                id profileTodayDate = [profile objectForKey:@"todayDate"];
+                if (![profileTodayDate isKindOfClass:[NSString class]] || ![profileTodayDate isEqualToString:today]) {
+                    [profile setObject:today forKey:@"todayDate"];
+                    [profile setObject:@(0.0) forKey:@"todayUsed"];
+                }
+                double todayUsed = [[profile objectForKey:@"todayUsed"] doubleValue] + delta;
+                [profile setObject:@(todayUsed) forKey:@"todayUsed"];
                 self.needsPersist = YES;
             }
         }
@@ -715,33 +828,20 @@ static NSString *HUDReadWiFiSSID(void)
 
 - (BOOL)activeHasQuota
 {
-    if (self.networkKind == HUDNetworkKindCellular) {
-        /* Cellular only counts when the user switched the statistics on. */
-        return (self.enabled && self.cellularTotalBytes > 0);
-    }
-
-    /* Wi-Fi (or an unresolved network while Wi-Fi profiles exist): a configured
-       profile is enough. The tank used to stay hidden because "use quota" was off
-       or the SSID could not be read, even though the user had typed a quota in. */
-    if ([self activeTotalBytes] > 0.0) {
+    /* A configured Wi-Fi tank must show up no matter how the interface kind or
+       SSID is resolved. Wi-Fi wins over cellular, then cellular alone. */
+    if ([self activeWiFiTotalBytes] > 0.0) {
         return YES;
     }
-    /* Nothing configured for Wi-Fi: fall back to the cellular quota so the tank
-       does not vanish when the interface kind cannot be resolved. */
     return (self.enabled && self.cellularTotalBytes > 0);
 }
 
-- (double)activeTotalBytes
+- (double)activeWiFiTotalBytes
 {
-    if (self.networkKind == HUDNetworkKindCellular) {
-        return self.cellularTotalBytes;
-    }
     NSMutableDictionary *profile = [self currentWiFiProfile:NO];
     if (profile) {
         return [[profile objectForKey:HUD_QUOTA_PROFILE_TOTAL_KEY] doubleValue];
     }
-    /* No profile matched the current Wi-Fi: show the sum of everything configured
-       for Wi-Fi so the "可用" line never silently disappears. */
     double total = 0.0;
     for (NSString *key in self.wifiProfiles) {
         id entry = [self.wifiProfiles objectForKey:key];
@@ -750,30 +850,37 @@ static NSString *HUDReadWiFiSSID(void)
             total += entryTotal;
         }
     }
-    if (total <= 0.0 && self.networkKind == HUDNetworkKindNone) {
-        return self.cellularTotalBytes;
-    }
     return total;
+}
+
+- (double)activeTotalBytes
+{
+    double wifiTotal = [self activeWiFiTotalBytes];
+    if (wifiTotal > 0.0) {
+        return wifiTotal;
+    }
+    return self.cellularTotalBytes;
 }
 
 - (double)activeUsedBytes
 {
-    if (self.networkKind == HUDNetworkKindCellular) {
-        return self.cellularUsedBytes;
-    }
-    NSMutableDictionary *profile = [self currentWiFiProfile:NO];
-    if (profile) {
-        return [[profile objectForKey:HUD_QUOTA_PROFILE_USED_KEY] doubleValue];
-    }
-    double used = 0.0;
-    for (NSString *key in self.wifiProfiles) {
-        id entry = [self.wifiProfiles objectForKey:key];
-        double entryTotal = [[entry objectForKey:HUD_QUOTA_PROFILE_TOTAL_KEY] doubleValue];
-        if (entryTotal > 0.0) {
-            used += [[entry objectForKey:HUD_QUOTA_PROFILE_USED_KEY] doubleValue];
+    double wifiTotal = [self activeWiFiTotalBytes];
+    if (wifiTotal > 0.0) {
+        NSMutableDictionary *profile = [self currentWiFiProfile:NO];
+        if (profile) {
+            return [[profile objectForKey:HUD_QUOTA_PROFILE_USED_KEY] doubleValue];
         }
+        double used = 0.0;
+        for (NSString *key in self.wifiProfiles) {
+            id entry = [self.wifiProfiles objectForKey:key];
+            double entryTotal = [[entry objectForKey:HUD_QUOTA_PROFILE_TOTAL_KEY] doubleValue];
+            if (entryTotal > 0.0) {
+                used += [[entry objectForKey:HUD_QUOTA_PROFILE_USED_KEY] doubleValue];
+            }
+        }
+        return used;
     }
-    return used;
+    return self.cellularUsedBytes;
 }
 
 - (double)activeRemainingBytes
@@ -793,10 +900,10 @@ static NSString *HUDReadWiFiSSID(void)
 
 - (NSString *)activeNetworkName
 {
-    if (self.networkKind == HUDNetworkKindWiFi) {
+    if ([self activeWiFiTotalBytes] > 0.0) {
         return self.ssid.length > 0 ? self.ssid : @"Wi-Fi";
     }
-    if (self.networkKind == HUDNetworkKindCellular) {
+    if (self.cellularTotalBytes > 0) {
         return @"4G网络";
     }
     return nil;
@@ -818,7 +925,28 @@ static NSString *HUDReadWiFiSSID(void)
     [dictionary setObject:@(self.cellularTotalBytes) forKey:HUDUserDefaultsKeyCellularQuotaTotalBytes];
     [dictionary setObject:@(self.cellularUsedBytes) forKey:HUDUserDefaultsKeyCellularQuotaUsedBytes];
     [dictionary setObject:@(self.cellularLastRawBytes) forKey:HUDUserDefaultsKeyCellularQuotaLastRaw];
-    [dictionary setObject:(self.wifiProfiles ?: @{}) forKey:HUDUserDefaultsKeyWifiQuotaProfiles];
+    [dictionary setObject:@(self.cellularTodayUsedBytes) forKey:HUDUserDefaultsKeyCellularQuotaTodayUsedBytes];
+    if (self.cellularTodayDate.length > 0) {
+        [dictionary setObject:self.cellularTodayDate forKey:HUDUserDefaultsKeyCellularQuotaTodayDate];
+    }
+
+    /* Keep every profile the app wrote even when this HUD copy is stale: overwriting
+       the whole nested dict with an old in-memory value is exactly what used to
+       erase a freshly typed Wi-Fi tank before it could turn green. */
+    NSMutableDictionary *mergedProfiles = [NSMutableDictionary dictionary];
+    id existingProfiles = [dictionary objectForKey:HUDUserDefaultsKeyWifiQuotaProfiles];
+    if ([existingProfiles isKindOfClass:[NSDictionary class]]) {
+        [mergedProfiles addEntriesFromDictionary:existingProfiles];
+    }
+    if (self.wifiProfiles) {
+        for (NSString *key in self.wifiProfiles) {
+            id profile = [self.wifiProfiles objectForKey:key];
+            if ([profile isKindOfClass:[NSDictionary class]]) {
+                [mergedProfiles setObject:profile forKey:key];
+            }
+        }
+    }
+    [dictionary setObject:mergedProfiles forKey:HUDUserDefaultsKeyWifiQuotaProfiles];
     [dictionary setObject:@(self.networkKind) forKey:HUDUserDefaultsKeyCurrentNetworkType];
     if (self.ssid.length > 0) {
         [dictionary setObject:self.ssid forKey:HUDUserDefaultsKeyCurrentWifiSSID];

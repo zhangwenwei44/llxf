@@ -41,8 +41,12 @@ static HUDUserDefaultsKey const HUDUserDefaultsKeyResetDataQuotaUsage = @"resetD
 static HUDUserDefaultsKey const HUDUserDefaultsKeyCellularQuotaTotalBytes = @"cellularQuotaTotalBytes";
 static HUDUserDefaultsKey const HUDUserDefaultsKeyCellularQuotaUsedBytes = @"cellularQuotaUsedBytes";
 static HUDUserDefaultsKey const HUDUserDefaultsKeyCellularQuotaLastRaw = @"cellularQuotaLastRaw";
+static HUDUserDefaultsKey const HUDUserDefaultsKeyCellularQuotaStartDate = @"cellularQuotaStartDate";
+static HUDUserDefaultsKey const HUDUserDefaultsKeyCellularQuotaEndDate = @"cellularQuotaEndDate";
+static HUDUserDefaultsKey const HUDUserDefaultsKeyCellularQuotaTodayUsedBytes = @"cellularQuotaTodayUsedBytes";
+static HUDUserDefaultsKey const HUDUserDefaultsKeyCellularQuotaTodayDate = @"cellularQuotaTodayDate";
 
-/* Wi-Fi quota, one profile per SSID: { SSID: { total, used, lastRaw } } */
+/* Wi-Fi quota, one profile per SSID: { SSID: { total, used, lastRaw, startDate, endDate, todayUsed, todayDate } } */
 static HUDUserDefaultsKey const HUDUserDefaultsKeyWifiQuotaProfiles = @"wifiQuotaProfiles";
 
 /* Reset everything at once */

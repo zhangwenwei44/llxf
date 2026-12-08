@@ -26,6 +26,16 @@ public class SPLarkSettingsCollectionViewCell: UICollectionViewCell {
 
     let titleLabel = UILabel()
     let subtitleLabel = UILabel()
+    let switchControl = UISwitch()
+
+    var showsSwitch: Bool = false {
+        didSet {
+            self.switchControl.isHidden = !self.showsSwitch
+            self.subtitleLabel.isHidden = self.showsSwitch
+            self.setNeedsLayout()
+        }
+    }
+    var onSwitchChanged: ((Bool) -> Void)?
     
     public override var isHighlighted: Bool {
         didSet {
@@ -69,6 +79,19 @@ public class SPLarkSettingsCollectionViewCell: UICollectionViewCell {
         self.subtitleLabel.textColor = UIColor.white
         self.subtitleLabel.text = "Subtitle"
         self.addSubview(self.subtitleLabel)
+
+        self.switchControl.onTintColor = UIColor(red: 31/255.0, green: 190/255.0, blue: 109/255.0, alpha: 1.0)
+        self.switchControl.isHidden = true
+        self.switchControl.addTarget(self, action: #selector(handleSwitchChanged), for: .valueChanged)
+        self.addSubview(self.switchControl)
+    }
+    
+    @objc private func handleSwitchChanged() {
+        self.onSwitchChanged?(self.switchControl.isOn)
+    }
+
+    func configureSwitch(isOn: Bool) {
+        self.switchControl.setOn(isOn, animated: false)
     }
     
     func setHighlighted(_ state: Bool, color: UIColor) {
@@ -79,6 +102,7 @@ public class SPLarkSettingsCollectionViewCell: UICollectionViewCell {
         super.prepareForReuse()
         self.titleLabel.text = "Title"
         self.subtitleLabel.text = "Subtitle"
+        self.onSwitchChanged = nil
         self.layoutSubviews()
     }
     
@@ -88,8 +112,28 @@ public class SPLarkSettingsCollectionViewCell: UICollectionViewCell {
         if self.isHighlighted {
             return
         }
-        
-        if self.subtitleLabel.text == nil {
+
+        let topInset: CGFloat = 19 / 2
+        let sideInset: CGFloat = 19 / 1.5
+
+        if self.showsSwitch {
+            /* Pill switch on the right, a single vertically centred title on the left. */
+            self.titleLabel.sizeToFit()
+            self.titleLabel.frame = CGRect.init(
+                x: sideInset,
+                y: (self.frame.height - self.titleLabel.frame.height) / 2.0,
+                width: self.frame.width - sideInset * 2 - 62.0,
+                height: self.titleLabel.frame.height
+            )
+            let switchWidth: CGFloat = 51.0
+            let switchHeight: CGFloat = 31.0
+            self.switchControl.frame = CGRect.init(
+                x: self.frame.width - sideInset - switchWidth,
+                y: (self.frame.height - switchHeight) / 2.0,
+                width: switchWidth,
+                height: switchHeight
+            )
+        } else if self.subtitleLabel.text == nil {
             let topInset: CGFloat = 19 / 2
             let sideInset: CGFloat = 19 / 1.5
             

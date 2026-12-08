@@ -59,6 +59,10 @@ import UIKit
         }
     }
 
+    open override func settingIsSwitch(index: Int) -> Bool {
+        return TSSettingsIndex.allCases[index].isSwitch
+    }
+
     open override func settingDidSelect(index: Int, completion: @escaping () -> ()) {
         if settingKey(index: index) == HUDUserDefaultsKeyPassthroughMode && alreadyLaunched {
             restartRequired = true

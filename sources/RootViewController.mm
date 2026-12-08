@@ -92,6 +92,71 @@ static NSString *QuotaFormattedBytes(double bytes)
     return [NSString stringWithFormat:@"%.0f KB", bytes / (double)(1ULL << 10)];
 }
 
+static NSString *QuotaFormattedToday(double bytes)
+{
+    return [NSString stringWithFormat:@"今日 %@", QuotaFormattedBytes(bytes)];
+}
+
+static NSString *QuotaFormattedPeriod(NSDate *start, NSDate *end)
+{
+    static NSDateFormatter *formatter = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        formatter = [[NSDateFormatter alloc] init];
+        formatter.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
+        formatter.dateFormat = @"MM/dd";
+    });
+    NSMutableArray<NSString *> *parts = [NSMutableArray array];
+    if (start) {
+        [parts addObject:[formatter stringFromDate:start]];
+    }
+    if (end) {
+        [parts addObject:[formatter stringFromDate:end]];
+    }
+    if (parts.count == 0) {
+        return nil;
+    }
+    return [NSString stringWithFormat:@"计量 %@", [parts componentsJoinedByString:@" - "]];
+}
+
+/* Parse a loosely-typed date ("MM/dd" or "yyyy-MM-dd") into a local-day NSDate. */
+static NSDate *QuotaDateFromText(NSString *text)
+{
+    NSString *trimmed = [text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (trimmed.length == 0) {
+        return nil;
+    }
+    static NSDateFormatter *formatter = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        formatter = [[NSDateFormatter alloc] init];
+        formatter.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
+        formatter.timeZone = [NSTimeZone localTimeZone];
+    });
+    formatter.dateFormat = @"MM/dd";
+    NSDate *date = [formatter dateFromString:trimmed];
+    if (!date) {
+        formatter.dateFormat = @"yyyy-MM-dd";
+        date = [formatter dateFromString:trimmed];
+    }
+    return date;
+}
+
+static NSString *QuotaFormattedShortDate(NSDate *date)
+{
+    if (!date) {
+        return @"";
+    }
+    static NSDateFormatter *formatter = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        formatter = [[NSDateFormatter alloc] init];
+        formatter.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
+        formatter.dateFormat = @"MM/dd";
+    });
+    return [formatter stringFromDate:date];
+}
+
 /* Read the currently connected Wi-Fi SSID through the public CaptiveNetwork
    API. Anything restricted here simply yields nil and the sheet falls back to
    the last SSID published by the HUD, instead of crashing the settings page. */
@@ -130,6 +195,60 @@ static NSString *QuotaReadCurrentWiFiSSID(void)
     } @catch (__unused NSException *exception) {
         return nil;
     }
+}
+
+/* On iOS 14+ CaptiveNetwork needs a location prompt the app never asked for, so
+   it almost always returns nil. MobileWiFi (private framework) does not need one
+   and is available in the no-sandbox TrollStore build; it is loaded defensively
+   so a missing symbol simply falls through instead of crashing. */
+static NSString *QuotaReadCurrentWiFiSSIDViaMobileWiFi(void)
+{
+    @try {
+        typedef void *(*WiFiManagerCreateFunc)(CFAllocatorRef, int);
+        typedef CFDictionaryRef (*WiFiCopyNetworkFunc)(void *);
+        static WiFiManagerCreateFunc createManager = NULL;
+        static WiFiCopyNetworkFunc copyNetwork = NULL;
+        static void *manager = NULL;
+        static dispatch_once_t onceToken;
+        dispatch_once(&onceToken, ^{
+            void *handle = dlopen("/System/Library/PrivateFrameworks/MobileWiFi.framework/MobileWiFi", RTLD_LAZY);
+            if (handle) {
+                createManager = (WiFiManagerCreateFunc)dlsym(handle, "WiFiManagerClientCreate");
+                copyNetwork = (WiFiCopyNetworkFunc)dlsym(handle, "WiFiManagerClientCopyCurrentNetwork");
+                if (createManager) {
+                    manager = createManager(kCFAllocatorDefault, 0);
+                }
+            }
+        });
+        if (!copyNetwork || !manager) {
+            return nil;
+        }
+        CFDictionaryRef info = copyNetwork(manager);
+        if (!info) {
+            return nil;
+        }
+        id ssid = [(__bridge NSDictionary *)info objectForKey:@"SSID_STR"];
+        if (![ssid isKindOfClass:[NSString class]] || [ssid length] == 0) {
+            ssid = [(__bridge NSDictionary *)info objectForKey:@"SSID"];
+        }
+        NSString *name = [ssid isKindOfClass:[NSString class]] ? [ssid copy] : nil;
+        if (info) {
+            CFRelease(info);
+        }
+        return name.length > 0 ? QuotaTrimmedSSID(name) : nil;
+    } @catch (__unused NSException *exception) {
+        return nil;
+    }
+}
+
+/* Combined SSID lookup: MobileWiFi first (no prompt), then CaptiveNetwork. */
+static NSString *QuotaCurrentWiFiSSIDBestEffort(void)
+{
+    NSString *ssid = QuotaReadCurrentWiFiSSIDViaMobileWiFi();
+    if (ssid.length == 0) {
+        ssid = QuotaReadCurrentWiFiSSID();
+    }
+    return ssid;
 }
 
 static NSString *QuotaTrimmedSSID(NSString *ssid)
@@ -275,6 +394,25 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
     CGContextDrawLinearGradient(context, gradient, CGPointMake(0, baseY), CGPointMake(0, h), 0);
     CGGradientRelease(gradient);
 
+    /* Rising bubbles: each one travels from the bottom of the tank to the surface,
+       growing as it rises and fading out near the top. They stay inside the liquid
+       because the clip path above still applies. */
+    CGFloat liquidHeight = MAX(h - baseY, 1.0);
+    NSInteger bubbleCount = 5;
+    for (NSInteger index = 0; index < bubbleCount; index++) {
+        CGFloat travel = (CGFloat)index / (CGFloat)bubbleCount;
+        CGFloat t = self.phase * 0.22 + travel;
+        t -= floorf((float)t);
+        CGFloat wobble = sinf((float)(self.phase * 0.9 + index * 1.7));
+        CGFloat bubbleX = w * (0.14 + 0.72 * ((CGFloat)index + 0.5) / (CGFloat)bubbleCount) + wobble * w * 0.04;
+        CGFloat bubbleY = h - liquidHeight * t - liquidHeight * 0.03;
+        CGFloat radius = 1.6 + t * 5.0;
+        CGFloat alpha = 0.42 * (1.0 - t) + 0.10;
+        CGRect bubbleRect = CGRectMake(bubbleX - radius, bubbleY - radius, radius * 2.0, radius * 2.0);
+        CGContextSetFillColorWithColor(context, [UIColor colorWithWhite:1.0 alpha:alpha].CGColor);
+        CGContextFillEllipseInRect(context, bubbleRect);
+    }
+
     CGContextRestoreGState(context);
 }
 
@@ -285,6 +423,8 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
 @property (nonatomic, strong) UILabel *titleLabel;
 @property (nonatomic, strong) UILabel *valueLabel;
 @property (nonatomic, strong) UILabel *detailLabel;
+@property (nonatomic, strong) UILabel *todayLabel;
+@property (nonatomic, strong) UILabel *periodLabel;
 @property (nonatomic, strong) TSLiquidFillView *fillView;
 @property (nonatomic, assign) double level;
 @property (nonatomic, assign) double displayedLevel;
@@ -293,7 +433,7 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
 @property (nonatomic, assign) CGFloat tilt;
 
 - (instancetype)initWithTitle:(NSString *)title;
-- (void)updateLevel:(double)level value:(NSString *)value detail:(NSString *)detail;
+- (void)updateLevel:(double)level value:(NSString *)value detail:(NSString *)detail today:(NSString *)today period:(NSString *)period;
 - (void)stepAnimation;
 
 @end
@@ -331,6 +471,18 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
         _detailLabel.font = [UIFont systemFontOfSize:11.0];
         _detailLabel.textColor = [UIColor colorWithWhite:1.0 alpha:0.75];
         [self addSubview:_detailLabel];
+
+        _todayLabel = [[UILabel alloc] initWithFrame:CGRectZero];
+        _todayLabel.text = @"";
+        _todayLabel.font = [UIFont systemFontOfSize:11.0];
+        _todayLabel.textColor = [UIColor colorWithWhite:1.0 alpha:0.85];
+        [self addSubview:_todayLabel];
+
+        _periodLabel = [[UILabel alloc] initWithFrame:CGRectZero];
+        _periodLabel.text = @"";
+        _periodLabel.font = [UIFont systemFontOfSize:10.0];
+        _periodLabel.textColor = [UIColor colorWithWhite:1.0 alpha:0.55];
+        [self addSubview:_periodLabel];
     }
     return self;
 }
@@ -340,16 +492,20 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
     [super layoutSubviews];
     CGFloat width = CGRectGetWidth(self.bounds);
     _fillView.frame = self.bounds;
-    _titleLabel.frame = CGRectMake(14.0, 12.0, width - 28.0, 17.0);
-    _valueLabel.frame = CGRectMake(14.0, 32.0, width - 28.0, 28.0);
-    _detailLabel.frame = CGRectMake(14.0, CGRectGetHeight(self.bounds) - 26.0, width - 28.0, 15.0);
+    _titleLabel.frame = CGRectMake(14.0, 12.0, width - 28.0, 16.0);
+    _valueLabel.frame = CGRectMake(14.0, 29.0, width - 28.0, 25.0);
+    _todayLabel.frame = CGRectMake(14.0, 55.0, width - 28.0, 14.0);
+    _periodLabel.frame = CGRectMake(14.0, 71.0, width - 28.0, 13.0);
+    _detailLabel.frame = CGRectMake(14.0, CGRectGetHeight(self.bounds) - 24.0, width - 28.0, 14.0);
 }
 
-- (void)updateLevel:(double)level value:(NSString *)value detail:(NSString *)detail
+- (void)updateLevel:(double)level value:(NSString *)value detail:(NSString *)detail today:(NSString *)today period:(NSString *)period
 {
     self.level = MIN(MAX(level, 0.0), 1.0);
     self.valueLabel.text = value;
     self.detailLabel.text = detail;
+    self.todayLabel.text = today ?: @"";
+    self.periodLabel.text = period ?: @"";
 }
 
 - (void)stepAnimation
@@ -383,6 +539,11 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
 - (void)stopLiquidAnimation;
 - (void)stepLiquidAnimation;
 - (void)presentCellularQuotaEditor;
+- (void)presentCellularCardActions;
+- (void)presentCellularUsedEditor;
+- (void)presentCellularDateEditorForStart:(BOOL)isStart;
+- (void)presentWiFiUsedEditorForSSID:(NSString *)ssid;
+- (void)presentWiFiDateEditorForSSID:(NSString *)ssid isStart:(BOOL)isStart;
 - (void)presentWiFiQuotaManagement;
 @end
 
@@ -586,7 +747,7 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
     [NSLayoutConstraint activateConstraints:@[
         [_cellularCard.topAnchor constraintEqualToAnchor:subtitleLabel.bottomAnchor constant:22.0],
         [_cellularCard.leadingAnchor constraintEqualToAnchor:safeArea.leadingAnchor constant:16.0],
-        [_cellularCard.heightAnchor constraintEqualToConstant:124.0],
+        [_cellularCard.heightAnchor constraintEqualToConstant:150.0],
         [_wifiCard.topAnchor constraintEqualToAnchor:_cellularCard.topAnchor],
         [_wifiCard.heightAnchor constraintEqualToAnchor:_cellularCard.heightAnchor],
         [_wifiCard.leadingAnchor constraintEqualToAnchor:_cellularCard.trailingAnchor constant:12.0],
@@ -672,7 +833,7 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
     }
     _pendingWiFiSettingsChoice = NO;
 
-    NSString *ssid = QuotaTrimmedSSID(QuotaReadCurrentWiFiSSID());
+    NSString *ssid = QuotaTrimmedSSID(QuotaCurrentWiFiSSIDBestEffort());
     if (ssid.length == 0) {
         return;
     }
@@ -1169,6 +1330,109 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
     }];
 }
 
+- (void)presentCellularCardActions
+{
+    UIViewController *presenter = self.presentedViewController ?: self;
+    NSMutableDictionary *quota = QuotaLoadDictionary();
+    double used = [[quota objectForKey:HUDUserDefaultsKeyCellularQuotaUsedBytes] doubleValue];
+    id start = [quota objectForKey:HUDUserDefaultsKeyCellularQuotaStartDate];
+    id end = [quota objectForKey:HUDUserDefaultsKeyCellularQuotaEndDate];
+    NSString *startText = ([start isKindOfClass:[NSDate class]] ? QuotaFormattedShortDate((NSDate *)start) : @"");
+    NSString *endText = ([end isKindOfClass:[NSDate class]] ? QuotaFormattedShortDate((NSDate *)end) : @"");
+
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"4G 流量"
+                                                                   message:nil
+                                                            preferredStyle:UIAlertControllerStyleActionSheet];
+
+    __weak typeof(self) weakSelf = self;
+    [sheet addAction:[UIAlertAction actionWithTitle:@"设置可用流量"
+                                              style:UIAlertActionStyleDefault
+                                            handler:^(UIAlertAction *action) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        [strongSelf presentCellularQuotaEditor];
+    }]];
+    [sheet addAction:[UIAlertAction actionWithTitle:[NSString stringWithFormat:@"设置已用量（当前 %@）", QuotaFormattedBytes(used)]
+                                              style:UIAlertActionStyleDefault
+                                            handler:^(UIAlertAction *action) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        [strongSelf presentCellularUsedEditor];
+    }]];
+    [sheet addAction:[UIAlertAction actionWithTitle:(startText.length > 0 ? [NSString stringWithFormat:@"开始计量日（%@）", startText] : @"设置开始计量日")
+                                              style:UIAlertActionStyleDefault
+                                            handler:^(UIAlertAction *action) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        [strongSelf presentCellularDateEditorForStart:YES];
+    }]];
+    [sheet addAction:[UIAlertAction actionWithTitle:(endText.length > 0 ? [NSString stringWithFormat:@"结束计量日（%@）", endText] : @"设置结束计量日")
+                                              style:UIAlertActionStyleDefault
+                                            handler:^(UIAlertAction *action) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        [strongSelf presentCellularDateEditorForStart:NO];
+    }]];
+    [sheet addAction:[UIAlertAction actionWithTitle:NSLocalizedString(@"Cancel", nil)
+                                              style:UIAlertActionStyleCancel
+                                            handler:nil]];
+
+    if (sheet.popoverPresentationController) {
+        sheet.popoverPresentationController.sourceView = presenter.view;
+        sheet.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(presenter.view.bounds), CGRectGetMidY(presenter.view.bounds), 1, 1);
+        sheet.popoverPresentationController.permittedArrowDirections = 0;
+    }
+
+    [presenter presentViewController:sheet animated:YES completion:nil];
+}
+
+- (void)presentCellularUsedEditor
+{
+    NSMutableDictionary *quota = QuotaLoadDictionary();
+    double used = [[quota objectForKey:HUDUserDefaultsKeyCellularQuotaUsedBytes] doubleValue];
+    NSString *currentText = used > 0 ? [NSString stringWithFormat:@"%.2f", used / _gQuotaGigabyte] : @"";
+    [self presentQuotaAmountEditorWithTitle:@"4G 已用量"
+                                    message:@"手动填已用了多少 GB，用于修正统计。"
+                                currentText:currentText
+                                 completion:^(double gigabytes) {
+        NSMutableDictionary *dictionary = QuotaLoadDictionary();
+        [dictionary setObject:@(gigabytes * _gQuotaGigabyte) forKey:HUDUserDefaultsKeyCellularQuotaUsedBytes];
+        QuotaSaveDictionary(dictionary);
+        notify_post(NOTIFY_RELOAD_HUD);
+    }];
+}
+
+- (void)presentCellularDateEditorForStart:(BOOL)isStart
+{
+    UIViewController *presenter = self.presentedViewController ?: self;
+    NSMutableDictionary *quota = QuotaLoadDictionary();
+    NSString *key = isStart ? HUDUserDefaultsKeyCellularQuotaStartDate : HUDUserDefaultsKeyCellularQuotaEndDate;
+    id existing = [quota objectForKey:key];
+    NSString *current = ([existing isKindOfClass:[NSDate class]] ? QuotaFormattedShortDate((NSDate *)existing) : @"");
+
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:(isStart ? @"开始计量日" : @"结束计量日")
+                                                                   message:@"格式 MM/dd，例如 12/01。留空表示不设置。"
+                                                            preferredStyle:UIAlertControllerStyleAlert];
+    [alert addTextFieldWithConfigurationHandler:^(UITextField *textField) {
+        textField.placeholder = @"MM/dd";
+        textField.text = current;
+    }];
+    [alert addAction:[UIAlertAction actionWithTitle:NSLocalizedString(@"Cancel", nil)
+                                              style:UIAlertActionStyleCancel
+                                            handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:NSLocalizedString(@"Save", nil)
+                                              style:UIAlertActionStyleDefault
+                                            handler:^(UIAlertAction *action) {
+        NSString *text = alert.textFields.firstObject.text ?: @"";
+        NSDate *date = QuotaDateFromText(text);
+        NSMutableDictionary *dictionary = QuotaLoadDictionary();
+        if (date) {
+            [dictionary setObject:date forKey:key];
+        } else {
+            [dictionary removeObjectForKey:key];
+        }
+        QuotaSaveDictionary(dictionary);
+        [self refreshQuotaCards];
+    }]];
+    [presenter presentViewController:alert animated:YES completion:nil];
+}
+
 - (void)presentWiFiQuotaEditorForSSID:(NSString *)ssid
 {
     NSMutableDictionary *quota = QuotaLoadDictionary();
@@ -1188,8 +1452,16 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
         if (gigabytes > 0) {
             [allProfiles setObject:@{ @"total": @(gigabytes * _gQuotaGigabyte), @"used": @(0.0) } forKey:profileKey];
             [dictionary setObject:@(YES) forKey:HUDUserDefaultsKeyUsesDataQuota];
+            /* Publish the typed name as the current Wi-Fi too. The HUD often cannot
+               read the SSID itself (CaptiveNetwork needs a location prompt), so this
+               is the one reliable hint it can use to light the Wi-Fi tank. */
+            [dictionary setObject:profileKey forKey:HUDUserDefaultsKeyCurrentWifiSSID];
         } else {
             [allProfiles removeObjectForKey:profileKey];
+            NSString *published = [dictionary objectForKey:HUDUserDefaultsKeyCurrentWifiSSID];
+            if ([published isKindOfClass:[NSString class]] && [published isEqualToString:profileKey]) {
+                [dictionary removeObjectForKey:HUDUserDefaultsKeyCurrentWifiSSID];
+            }
         }
         [dictionary setObject:allProfiles forKey:HUDUserDefaultsKeyWifiQuotaProfiles];
         QuotaSaveDictionary(dictionary);
@@ -1237,6 +1509,24 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
         __strong typeof(weakSelf) strongSelf2 = weakSelf;
         [strongSelf2 refreshPresentedSettingsController:presenter];
     }]];
+    [sheet addAction:[UIAlertAction actionWithTitle:@"设置已用量"
+                                              style:UIAlertActionStyleDefault
+                                            handler:^(UIAlertAction *action) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        [strongSelf presentWiFiUsedEditorForSSID:ssid];
+    }]];
+    [sheet addAction:[UIAlertAction actionWithTitle:@"设置开始计量日"
+                                              style:UIAlertActionStyleDefault
+                                            handler:^(UIAlertAction *action) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        [strongSelf presentWiFiDateEditorForSSID:ssid isStart:YES];
+    }]];
+    [sheet addAction:[UIAlertAction actionWithTitle:@"设置结束计量日"
+                                              style:UIAlertActionStyleDefault
+                                            handler:^(UIAlertAction *action) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        [strongSelf presentWiFiDateEditorForSSID:ssid isStart:NO];
+    }]];
     [sheet addAction:[UIAlertAction actionWithTitle:@"移除设置用量"
                                               style:UIAlertActionStyleDestructive
                                             handler:^(UIAlertAction *action) {
@@ -1262,6 +1552,74 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
     [presenter presentViewController:sheet animated:YES completion:nil];
 }
 
+- (void)presentWiFiUsedEditorForSSID:(NSString *)ssid
+{
+    NSMutableDictionary *quota = QuotaLoadDictionary();
+    NSDictionary *profiles = [quota objectForKey:HUDUserDefaultsKeyWifiQuotaProfiles];
+    NSDictionary *profile = [profiles isKindOfClass:[NSDictionary class]] ? [profiles objectForKey:ssid] : nil;
+    double used = [[profile objectForKey:@"used"] doubleValue];
+    NSString *currentText = used > 0 ? [NSString stringWithFormat:@"%.2f", used / _gQuotaGigabyte] : @"";
+    [self presentQuotaAmountEditorWithTitle:@"WiFi 已用量"
+                                    message:[NSString stringWithFormat:@"手动填「%@」已用了多少 GB。", ssid]
+                                currentText:currentText
+                                 completion:^(double gigabytes) {
+        NSMutableDictionary *dictionary = QuotaLoadDictionary();
+        NSMutableDictionary *allProfiles = QuotaMutableWiFiProfiles(dictionary);
+        NSDictionary *oldProfile = [allProfiles objectForKey:ssid];
+        if (oldProfile) {
+            NSMutableDictionary *newProfile = [oldProfile mutableCopy];
+            [newProfile setObject:@(gigabytes * _gQuotaGigabyte) forKey:@"used"];
+            [allProfiles setObject:newProfile forKey:ssid];
+            [dictionary setObject:allProfiles forKey:HUDUserDefaultsKeyWifiQuotaProfiles];
+            QuotaSaveDictionary(dictionary);
+            notify_post(NOTIFY_RELOAD_HUD);
+        }
+    }];
+}
+
+- (void)presentWiFiDateEditorForSSID:(NSString *)ssid isStart:(BOOL)isStart
+{
+    UIViewController *presenter = self.presentedViewController ?: self;
+    NSMutableDictionary *quota = QuotaLoadDictionary();
+    NSDictionary *profiles = [quota objectForKey:HUDUserDefaultsKeyWifiQuotaProfiles];
+    NSDictionary *profile = [profiles isKindOfClass:[NSDictionary class]] ? [profiles objectForKey:ssid] : nil;
+    id existing = [profile objectForKey:(isStart ? @"startDate" : @"endDate")];
+    NSString *current = ([existing isKindOfClass:[NSDate class]] ? QuotaFormattedShortDate((NSDate *)existing) : @"");
+
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:(isStart ? @"开始计量日" : @"结束计量日")
+                                                                   message:@"格式 MM/dd，例如 12/01。留空表示不设置。"
+                                                            preferredStyle:UIAlertControllerStyleAlert];
+    [alert addTextFieldWithConfigurationHandler:^(UITextField *textField) {
+        textField.placeholder = @"MM/dd";
+        textField.text = current;
+    }];
+    [alert addAction:[UIAlertAction actionWithTitle:NSLocalizedString(@"Cancel", nil)
+                                              style:UIAlertActionStyleCancel
+                                            handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:NSLocalizedString(@"Save", nil)
+                                              style:UIAlertActionStyleDefault
+                                            handler:^(UIAlertAction *action) {
+        NSString *text = alert.textFields.firstObject.text ?: @"";
+        NSDate *date = QuotaDateFromText(text);
+        NSMutableDictionary *dictionary = QuotaLoadDictionary();
+        NSMutableDictionary *allProfiles = QuotaMutableWiFiProfiles(dictionary);
+        NSDictionary *oldProfile = [allProfiles objectForKey:ssid];
+        if (oldProfile) {
+            NSMutableDictionary *newProfile = [oldProfile mutableCopy];
+            if (date) {
+                [newProfile setObject:date forKey:(isStart ? @"startDate" : @"endDate")];
+            } else {
+                [newProfile removeObjectForKey:(isStart ? @"startDate" : @"endDate")];
+            }
+            [allProfiles setObject:newProfile forKey:ssid];
+            [dictionary setObject:allProfiles forKey:HUDUserDefaultsKeyWifiQuotaProfiles];
+            QuotaSaveDictionary(dictionary);
+        }
+        [self refreshQuotaCards];
+    }]];
+    [presenter presentViewController:alert animated:YES completion:nil];
+}
+
 - (void)presentWiFiQuotaManagement
 {
     UIViewController *presenter = self.presentedViewController ?: self;
@@ -1270,7 +1628,7 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
     if (![profiles isKindOfClass:[NSDictionary class]]) {
         profiles = @{};
     }
-    NSString *currentSSID = QuotaTrimmedSSID(QuotaReadCurrentWiFiSSID() ?: [quota objectForKey:HUDUserDefaultsKeyCurrentWifiSSID]);
+    NSString *currentSSID = QuotaTrimmedSSID(QuotaCurrentWiFiSSIDBestEffort() ?: [quota objectForKey:HUDUserDefaultsKeyCurrentWifiSSID]);
     if (![currentSSID isKindOfClass:[NSString class]] || currentSSID.length == 0) {
         currentSSID = nil;
     }
@@ -1440,19 +1798,27 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
 
     double cellularTotal = [[quota objectForKey:HUDUserDefaultsKeyCellularQuotaTotalBytes] doubleValue];
     double cellularUsed = [[quota objectForKey:HUDUserDefaultsKeyCellularQuotaUsedBytes] doubleValue];
+    double cellularTodayUsed = [[quota objectForKey:HUDUserDefaultsKeyCellularQuotaTodayUsedBytes] doubleValue];
+    id cellularStart = [quota objectForKey:HUDUserDefaultsKeyCellularQuotaStartDate];
+    id cellularEnd = [quota objectForKey:HUDUserDefaultsKeyCellularQuotaEndDate];
+    NSDate *cellularStartDate = [cellularStart isKindOfClass:[NSDate class]] ? cellularStart : nil;
+    NSDate *cellularEndDate = [cellularEnd isKindOfClass:[NSDate class]] ? cellularEnd : nil;
     if (cellularTotal > 0) {
         double remaining = MAX(cellularTotal - cellularUsed, 0.0);
         [_cellularCard updateLevel:(remaining / cellularTotal)
                              value:QuotaFormattedBytes(remaining)
                             detail:[NSString stringWithFormat:@"已用 %@ / 共 %@",
-                                    QuotaFormattedBytes(cellularUsed), QuotaFormattedBytes(cellularTotal)]];
+                                    QuotaFormattedBytes(cellularUsed), QuotaFormattedBytes(cellularTotal)]
+                             today:QuotaFormattedToday(cellularTodayUsed)
+                            period:QuotaFormattedPeriod(cellularStartDate, cellularEndDate)];
     } else {
-        [_cellularCard updateLevel:0.0 value:@"未设置" detail:@"点此设置 4G 可用流量"];
+        [_cellularCard updateLevel:0.0 value:@"未设置" detail:@"点此设置 4G 可用流量" today:@"" period:nil];
     }
 
     NSDictionary *profiles = [quota objectForKey:HUDUserDefaultsKeyWifiQuotaProfiles];
     double wifiTotal = 0.0;
     double wifiUsed = 0.0;
+    double wifiTodayUsed = 0.0;
     NSInteger wifiCount = 0;
     if ([profiles isKindOfClass:[NSDictionary class]]) {
         for (NSString *key in profiles) {
@@ -1464,6 +1830,7 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
             wifiCount++;
             wifiTotal += total;
             wifiUsed += [[profile objectForKey:@"used"] doubleValue];
+            wifiTodayUsed += [[profile objectForKey:@"todayUsed"] doubleValue];
         }
     }
 
@@ -1472,15 +1839,17 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
         [_wifiCard updateLevel:(remaining / wifiTotal)
                          value:QuotaFormattedBytes(remaining)
                         detail:[NSString stringWithFormat:@"%ld 个 WiFi · 已用 %@",
-                                (long)wifiCount, QuotaFormattedBytes(wifiUsed)]];
+                                (long)wifiCount, QuotaFormattedBytes(wifiUsed)]
+                         today:QuotaFormattedToday(wifiTodayUsed)
+                        period:nil];
     } else {
-        [_wifiCard updateLevel:0.0 value:@"未设置" detail:@"点此为 WiFi 设置可用量"];
+        [_wifiCard updateLevel:0.0 value:@"未设置" detail:@"点此为 WiFi 设置可用量" today:@"" period:nil];
     }
 }
 
 - (void)tapCellularCard:(UITapGestureRecognizer *)sender
 {
-    [self presentCellularQuotaEditor];
+    [self presentCellularCardActions];
 }
 
 - (void)tapWiFiCard:(UITapGestureRecognizer *)sender

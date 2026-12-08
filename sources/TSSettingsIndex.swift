@@ -100,6 +100,15 @@ enum TSSettingsIndex: Int, CaseIterable {
     case usesArrowPrefixes
     case usesBitrate
 
+    var isSwitch: Bool {
+        switch self {
+        case .cellularQuotaTotalBytes, .wifiQuotaManage, .resetDataQuotaUsage:
+            return false
+        default:
+            return true
+        }
+    }
+
     var key: String {
         switch self {
         case .hudSwitch:

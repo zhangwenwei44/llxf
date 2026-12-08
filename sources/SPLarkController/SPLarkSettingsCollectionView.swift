@@ -27,7 +27,7 @@ open class SPLarkSettingsCollectionView: UICollectionView {
     let layout = UICollectionViewFlowLayout()
     let cellIdentificator: String = "SPLarkSettingsCollectionViewCell"
     var cellSize: CGSize = CGSize.init(width: 156, height: 64)
-    var sideInset: CGFloat = 27
+    var sideInset: CGFloat = 16
     
     required public init?(coder aDecoder: NSCoder) {
         super.init(coder: aDecoder)

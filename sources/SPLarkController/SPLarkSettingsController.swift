@@ -50,6 +50,10 @@ open class SPLarkSettingsController: UIViewController {
         fatalError("SPLarkSettingsController - Need implement function")
     }
     
+    open func settingIsSwitch(index: Int) -> Bool {
+        return false
+    }
+    
     open func settingDidSelect(index: Int, completion: @escaping () -> ()) {
         fatalError("SPLarkSettingsController - Need implement function")
     }
@@ -114,6 +118,27 @@ extension SPLarkSettingsController: UICollectionViewDataSource, UICollectionView
                 highlighted,
                 color: highlighted ? self.settingColorHighlighted(index: indexPath.row) : UIColor.white.withAlphaComponent(0.1)
             )
+
+            let isSwitch = self.settingIsSwitch(index: indexPath.row)
+            cell.showsSwitch = isSwitch
+            if isSwitch {
+                cell.configureSwitch(isOn: highlighted)
+                cell.onSwitchChanged = { [weak self, weak cell] _ in
+                    guard let strongSelf = self, let cell = cell else { return }
+                    strongSelf.settingDidSelect(index: indexPath.row) {
+                        let current = strongSelf.settingHighlighted(index: indexPath.row)
+                        cell.titleLabel.text = strongSelf.settingTitle(index: indexPath.row, highlighted: current)
+                        cell.subtitleLabel.text = strongSelf.settingSubtitle(index: indexPath.row, highlighted: current)
+                        cell.setHighlighted(
+                            current,
+                            color: current ? strongSelf.settingColorHighlighted(index: indexPath.row) : UIColor.white.withAlphaComponent(0.1)
+                        )
+                        cell.configureSwitch(isOn: current)
+                    }
+                }
+            } else {
+                cell.onSwitchChanged = nil
+            }
             return cell
         default:
             return UICollectionViewCell()
