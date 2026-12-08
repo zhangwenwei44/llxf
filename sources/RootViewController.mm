@@ -32,8 +32,17 @@ static const double _gQuotaGigabyte = (double)(1ULL << 30);
 
 static NSMutableDictionary *QuotaLoadDictionary(void)
 {
+    NSMutableDictionary *result = [NSMutableDictionary dictionary];
+    NSString *fallbackPath = [[NSSearchPathForDirectoriesInDomains(NSLibraryDirectory, NSUserDomainMask, YES) firstObject] stringByAppendingPathComponent:@"ch.xxtou.hudapp.quota.plist"];
+    NSDictionary *fallback = [NSDictionary dictionaryWithContentsOfFile:fallbackPath];
+    if ([fallback isKindOfClass:[NSDictionary class]]) {
+        [result addEntriesFromDictionary:fallback];
+    }
     NSDictionary *dictionary = [NSDictionary dictionaryWithContentsOfFile:(HUD_QUOTA_PLIST_PATH)];
-    return dictionary ? [dictionary mutableCopy] : [NSMutableDictionary dictionary];
+    if ([dictionary isKindOfClass:[NSDictionary class]]) {
+        [result addEntriesFromDictionary:dictionary];
+    }
+    return result;
 }
 
 static void QuotaSaveDictionary(NSDictionary *dictionary)
@@ -44,6 +53,8 @@ static void QuotaSaveDictionary(NSDictionary *dictionary)
                                                                error:NULL];
     if (data) {
         [data writeToFile:(HUD_QUOTA_PLIST_PATH) atomically:YES];
+        NSString *fallbackPath = [[NSSearchPathForDirectoriesInDomains(NSLibraryDirectory, NSUserDomainMask, YES) firstObject] stringByAppendingPathComponent:@"ch.xxtou.hudapp.quota.plist"];
+        [data writeToFile:fallbackPath atomically:YES];
     }
 
     NSMutableDictionary *attributes = [NSMutableDictionary dictionary];
@@ -272,71 +283,7 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
     }];
     [self.view addSubview:self.backgroundView];
 
-    _topLeftButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    [_topLeftButton setTintColor:[UIColor whiteColor]];
-    [_topLeftButton addTarget:self action:@selector(tapTopLeftButton:) forControlEvents:UIControlEventTouchUpInside];
-    [_topLeftButton setImage:[UIImage systemImageNamed:@"arrow.up.left"] forState:UIControlStateNormal];
-    [_topLeftButton setAdjustsImageWhenHighlighted:NO];
-    [self.backgroundView addSubview:_topLeftButton];
-    if (@available(iOS 15.0, *))
-    {
-        UIButtonConfiguration *config = [UIButtonConfiguration plainButtonConfiguration];
-        [config setCornerStyle:UIButtonConfigurationCornerStyleLarge];
-        [_topLeftButton setConfiguration:config];
-    }
     UILayoutGuide *safeArea = self.backgroundView.safeAreaLayoutGuide;
-    [_topLeftButton setTranslatesAutoresizingMaskIntoConstraints:NO];
-    _topLeftConstraint = [_topLeftButton.topAnchor constraintEqualToAnchor:safeArea.topAnchor constant:_gTopButtonConstraintsConstantRegular];
-    [NSLayoutConstraint activateConstraints:@[
-        _topLeftConstraint,
-        [_topLeftButton.leadingAnchor constraintEqualToAnchor:safeArea.leadingAnchor constant:20.0f],
-        [_topLeftButton.widthAnchor constraintEqualToConstant:40.0f],
-        [_topLeftButton.heightAnchor constraintEqualToConstant:40.0f],
-    ]];
-
-    _topRightButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    [_topRightButton setTintColor:[UIColor whiteColor]];
-    [_topRightButton addTarget:self action:@selector(tapTopRightButton:) forControlEvents:UIControlEventTouchUpInside];
-    [_topRightButton setImage:[UIImage systemImageNamed:@"arrow.up.right"] forState:UIControlStateNormal];
-    [_topRightButton setAdjustsImageWhenHighlighted:NO];
-    [self.backgroundView addSubview:_topRightButton];
-    if (@available(iOS 15.0, *))
-    {
-        UIButtonConfiguration *config = [UIButtonConfiguration plainButtonConfiguration];
-        [config setCornerStyle:UIButtonConfigurationCornerStyleLarge];
-        [_topRightButton setConfiguration:config];
-    }
-    [_topRightButton setTranslatesAutoresizingMaskIntoConstraints:NO];
-    _topRightConstraint = [_topRightButton.topAnchor constraintEqualToAnchor:safeArea.topAnchor constant:_gTopButtonConstraintsConstantRegular];
-    [NSLayoutConstraint activateConstraints:@[
-        _topRightConstraint,
-        [_topRightButton.trailingAnchor constraintEqualToAnchor:safeArea.trailingAnchor constant:-20.0f],
-        [_topRightButton.widthAnchor constraintEqualToConstant:40.0f],
-        [_topRightButton.heightAnchor constraintEqualToConstant:40.0f],
-    ]];
-
-    _topCenterButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    [_topCenterButton setTintColor:[UIColor whiteColor]];
-    [_topCenterButton addTarget:self action:@selector(tapTopCenterButton:) forControlEvents:UIControlEventTouchUpInside];
-    [_topCenterButton setImage:[UIImage systemImageNamed:@"arrow.up"] forState:UIControlStateNormal];
-    [_topCenterButton setAdjustsImageWhenHighlighted:NO];
-    [self.backgroundView addSubview:_topCenterButton];
-    if (@available(iOS 15.0, *))
-    {
-        UIButtonConfiguration *config = [UIButtonConfiguration plainButtonConfiguration];
-        [config setCornerStyle:UIButtonConfigurationCornerStyleLarge];
-        [_topCenterButton setConfiguration:config];
-    }
-    [_topCenterButton setTranslatesAutoresizingMaskIntoConstraints:NO];
-    _topCenterConstraint = [_topCenterButton.topAnchor constraintEqualToAnchor:safeArea.topAnchor constant:_gTopButtonConstraintsConstantRegular];
-    [NSLayoutConstraint activateConstraints:@[
-        _topCenterConstraint,
-        [_topCenterButton.centerXAnchor constraintEqualToAnchor:safeArea.centerXAnchor],
-        [_topCenterButton.widthAnchor constraintEqualToConstant:40.0f],
-        [_topCenterButton.heightAnchor constraintEqualToConstant:40.0f],
-    ]];
-
-    [self reloadModeButtonState];
 
     _mainButton = [MainButton buttonWithType:UIButtonTypeSystem];
     [_mainButton setTintColor:[UIColor whiteColor]];
@@ -402,8 +349,8 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
     }
     [_settingsButton setTranslatesAutoresizingMaskIntoConstraints:NO];
     [NSLayoutConstraint activateConstraints:@[
-        [_settingsButton.bottomAnchor constraintEqualToAnchor:safeArea.bottomAnchor constant:-20.0f],
-        [_settingsButton.centerXAnchor constraintEqualToAnchor:safeArea.centerXAnchor],
+        [_settingsButton.topAnchor constraintEqualToAnchor:safeArea.topAnchor constant:16.0f],
+        [_settingsButton.trailingAnchor constraintEqualToAnchor:safeArea.trailingAnchor constant:-20.0f],
         [_settingsButton.widthAnchor constraintEqualToConstant:40.0f],
         [_settingsButton.heightAnchor constraintEqualToConstant:40.0f],
     ]];
@@ -765,7 +712,7 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
             atRange = [creditsAttributedText.string rangeOfString:@"@TRANSLATION@"];
         }
 
-        creditsAttributedString = creditsAttributedText;
+        creditsAttributedString = [[NSAttributedString alloc] init];
     });
 
     __weak typeof(self) weakSelf = self;
