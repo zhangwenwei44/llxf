@@ -8,6 +8,9 @@
 #import <notify.h>
 #import <unistd.h>
 #import <dlfcn.h>
+#import <QuartzCore/QuartzCore.h>
+
+@import CoreMotion;
 
 #import "HUDHelper.h"
 #import "MainButton.h"
@@ -202,9 +205,198 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
     return [set array];
 }
 
+#pragma mark - Home quota cards
+
+/* Green liquid surface that fills a card from the bottom: the height is the
+   remaining quota, the sloshing amplitude follows how hard the phone is moved. */
+@interface TSLiquidFillView : UIView
+@property (nonatomic, assign) double level;
+@property (nonatomic, assign) double displayedLevel;
+@property (nonatomic, assign) CGFloat phase;
+@property (nonatomic, assign) CGFloat amplitude;
+@property (nonatomic, assign) CGFloat tilt;
+@end
+
+@implementation TSLiquidFillView
+
+- (instancetype)initWithFrame:(CGRect)frame
+{
+    self = [super initWithFrame:frame];
+    if (self) {
+        self.opaque = NO;
+        self.backgroundColor = [UIColor clearColor];
+        self.userInteractionEnabled = NO;
+        self.amplitude = 1.6;
+    }
+    return self;
+}
+
+- (void)drawRect:(CGRect)rect
+{
+    CGFloat w = CGRectGetWidth(self.bounds);
+    CGFloat h = CGRectGetHeight(self.bounds);
+    if (w <= 1.0 || h <= 1.0) {
+        return;
+    }
+
+    double level = MIN(MAX(self.displayedLevel, 0.0), 1.0);
+    CGFloat baseY = h * (CGFloat)(1.0 - level);
+    CGFloat amp = MAX(self.amplitude, 0.6);
+
+    UIBezierPath *path = [UIBezierPath bezierPath];
+    [path moveToPoint:CGPointMake(0, h)];
+    [path addLineToPoint:CGPointMake(0, baseY)];
+
+    NSInteger steps = (NSInteger)(w / 4.0) + 2;
+    for (NSInteger index = 0; index <= steps; index++) {
+        CGFloat x = w * (CGFloat)index / (CGFloat)steps;
+        CGFloat y = baseY
+                  + sinf((float)(x / 24.0 + self.phase)) * amp
+                  + sinf((float)(x / 9.0 - self.phase * 1.35)) * amp * 0.45;
+        /* Tilting the phone slants the surface, as real liquid would. */
+        y += self.tilt * amp * 1.8 * ((x / w) - 0.5) * 2.0;
+        [path addLineToPoint:CGPointMake(x, y)];
+    }
+
+    [path addLineToPoint:CGPointMake(w, h)];
+    [path closePath];
+
+    CGContextRef context = UIGraphicsGetCurrentContext();
+    if (!context) {
+        return;
+    }
+
+    CGContextSaveGState(context);
+    [path addClip];
+
+    CGGradientRef gradient = CGGradientCreateWithColors(NULL,
+        (__bridge CFArrayRef)@[ (__bridge id)[UIColor colorWithRed:0.22 green:0.92 blue:0.52 alpha:0.95].CGColor,
+                                (__bridge id)[UIColor colorWithRed:0.03 green:0.60 blue:0.34 alpha:0.95].CGColor ],
+        (CGFloat[]){ 0.0, 1.0 });
+    CGContextDrawLinearGradient(context, gradient, CGPointMake(0, baseY), CGPointMake(0, h), 0);
+    CGGradientRelease(gradient);
+
+    CGContextRestoreGState(context);
+}
+
+@end
+
+@interface TSLiquidQuotaCard : UIView
+
+@property (nonatomic, strong) UILabel *titleLabel;
+@property (nonatomic, strong) UILabel *valueLabel;
+@property (nonatomic, strong) UILabel *detailLabel;
+@property (nonatomic, strong) TSLiquidFillView *fillView;
+@property (nonatomic, assign) double level;
+@property (nonatomic, assign) double displayedLevel;
+@property (nonatomic, assign) CGFloat phase;
+@property (nonatomic, assign) CGFloat shake;
+@property (nonatomic, assign) CGFloat tilt;
+
+- (instancetype)initWithTitle:(NSString *)title;
+- (void)updateLevel:(double)level value:(NSString *)value detail:(NSString *)detail;
+- (void)stepAnimation;
+
+@end
+
+@implementation TSLiquidQuotaCard
+
+- (instancetype)initWithTitle:(NSString *)title
+{
+    self = [super initWithFrame:CGRectZero];
+    if (self) {
+        self.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.10];
+        self.layer.cornerRadius = 18.0;
+        self.layer.masksToBounds = YES;
+
+        _fillView = [[TSLiquidFillView alloc] initWithFrame:CGRectZero];
+        _fillView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        [self addSubview:_fillView];
+
+        _titleLabel = [[UILabel alloc] initWithFrame:CGRectZero];
+        _titleLabel.text = title;
+        _titleLabel.font = [UIFont systemFontOfSize:13.0 weight:UIFontWeightMedium];
+        _titleLabel.textColor = [UIColor colorWithWhite:1.0 alpha:0.85];
+        [self addSubview:_titleLabel];
+
+        _valueLabel = [[UILabel alloc] initWithFrame:CGRectZero];
+        _valueLabel.text = @"--";
+        _valueLabel.font = [UIFont boldSystemFontOfSize:22.0];
+        _valueLabel.textColor = [UIColor whiteColor];
+        _valueLabel.adjustsFontSizeToFitWidth = YES;
+        _valueLabel.minimumScaleFactor = 0.6;
+        [self addSubview:_valueLabel];
+
+        _detailLabel = [[UILabel alloc] initWithFrame:CGRectZero];
+        _detailLabel.text = @"";
+        _detailLabel.font = [UIFont systemFontOfSize:11.0];
+        _detailLabel.textColor = [UIColor colorWithWhite:1.0 alpha:0.75];
+        [self addSubview:_detailLabel];
+    }
+    return self;
+}
+
+- (void)layoutSubviews
+{
+    [super layoutSubviews];
+    CGFloat width = CGRectGetWidth(self.bounds);
+    _fillView.frame = self.bounds;
+    _titleLabel.frame = CGRectMake(14.0, 12.0, width - 28.0, 17.0);
+    _valueLabel.frame = CGRectMake(14.0, 32.0, width - 28.0, 28.0);
+    _detailLabel.frame = CGRectMake(14.0, CGRectGetHeight(self.bounds) - 26.0, width - 28.0, 15.0);
+}
+
+- (void)updateLevel:(double)level value:(NSString *)value detail:(NSString *)detail
+{
+    self.level = MIN(MAX(level, 0.0), 1.0);
+    self.valueLabel.text = value;
+    self.detailLabel.text = detail;
+}
+
+- (void)stepAnimation
+{
+    double difference = self.level - self.displayedLevel;
+    if (fabs(difference) > 0.0004) {
+        self.displayedLevel += difference * 0.10;
+    } else {
+        self.displayedLevel = self.level;
+    }
+
+    /* Idle ripple is gentle; shaking the phone adds amplitude and speed. */
+    CGFloat shake = MIN(MAX(self.shake, 0.0), 1.0);
+    self.phase += 0.045 + shake * 0.30;
+    if (self.phase > (CGFloat)(2 * M_PI)) {
+        self.phase -= (CGFloat)(2 * M_PI);
+    }
+
+    self.fillView.displayedLevel = self.displayedLevel;
+    self.fillView.phase = self.phase;
+    self.fillView.amplitude = 1.4 + shake * 9.0;
+    self.fillView.tilt = self.tilt * (0.35 + shake);
+    [self.fillView setNeedsDisplay];
+}
+
+@end
+
+@interface RootViewController ()
+- (void)refreshQuotaCards;
+- (void)startLiquidAnimation;
+- (void)stopLiquidAnimation;
+- (void)stepLiquidAnimation;
+- (void)presentCellularQuotaEditor;
+- (void)presentWiFiQuotaManagement;
+@end
+
 @implementation RootViewController {
     NSMutableDictionary *_userDefaults;
     MainButton *_mainButton;
+    TSLiquidQuotaCard *_cellularCard;
+    TSLiquidQuotaCard *_wifiCard;
+    CMMotionManager *_motionManager;
+    CADisplayLink *_liquidDisplayLink;
+    NSTimer *_quotaRefreshTimer;
+    CGFloat _shakeEnergy;
+    CGFloat _tiltValue;
     UIButton *_settingsButton;
     UIButton *_topLeftButton;
     UIButton *_topRightButton;
@@ -341,8 +533,9 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
 
     _settingsButton = [UIButton buttonWithType:UIButtonTypeSystem];
     [_settingsButton setTintColor:[UIColor whiteColor]];
-    [_settingsButton addTarget:self action:@selector(tapSettingsButton:) forControlEvents:UIControlEventTouchUpInside];
     [_settingsButton setImage:[UIImage systemImageNamed:@"gear"] forState:UIControlStateNormal];
+    _settingsButton.hidden = YES;
+    _settingsButton.userInteractionEnabled = NO;
     [self.backgroundView addSubview:_settingsButton];
     if (@available(iOS 15.0, *))
     {
@@ -379,6 +572,29 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
     [_authorLabel setUserInteractionEnabled:YES];
     [_authorLabel addGestureRecognizer:authorTapGesture];
 
+    _cellularCard = [[TSLiquidQuotaCard alloc] initWithTitle:@"4G 流量"];
+    _cellularCard.translatesAutoresizingMaskIntoConstraints = NO;
+    _cellularCard.userInteractionEnabled = YES;
+    [_cellularCard addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(tapCellularCard:)]];
+    [self.backgroundView addSubview:_cellularCard];
+
+    _wifiCard = [[TSLiquidQuotaCard alloc] initWithTitle:@"WiFi 用量"];
+    _wifiCard.translatesAutoresizingMaskIntoConstraints = NO;
+    _wifiCard.userInteractionEnabled = YES;
+    [_wifiCard addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(tapWiFiCard:)]];
+    [self.backgroundView addSubview:_wifiCard];
+
+    [NSLayoutConstraint activateConstraints:@[
+        [_cellularCard.topAnchor constraintEqualToAnchor:subtitleLabel.bottomAnchor constant:22.0],
+        [_cellularCard.leadingAnchor constraintEqualToAnchor:safeArea.leadingAnchor constant:16.0],
+        [_cellularCard.heightAnchor constraintEqualToConstant:124.0],
+        [_wifiCard.topAnchor constraintEqualToAnchor:_cellularCard.topAnchor],
+        [_wifiCard.heightAnchor constraintEqualToAnchor:_cellularCard.heightAnchor],
+        [_wifiCard.leadingAnchor constraintEqualToAnchor:_cellularCard.trailingAnchor constant:12.0],
+        [_wifiCard.trailingAnchor constraintEqualToAnchor:safeArea.trailingAnchor constant:-16.0],
+        [_wifiCard.widthAnchor constraintEqualToAnchor:_cellularCard.widthAnchor],
+    ]];
+
     _settingsController = [[TSSettingsController alloc] init];
     _settingsController.delegate = self;
     _settingsController.alreadyLaunched = _isRemoteHUDActive;
@@ -390,7 +606,7 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
     [_settingsController didMoveToParentViewController:self];
 
     [NSLayoutConstraint activateConstraints:@[
-        [_settingsController.view.topAnchor constraintEqualToAnchor:subtitleLabel.bottomAnchor constant:24.0],
+        [_settingsController.view.topAnchor constraintEqualToAnchor:_cellularCard.bottomAnchor constant:20.0],
         [_settingsController.view.leadingAnchor constraintEqualToAnchor:safeArea.leadingAnchor constant:0.0],
         [_settingsController.view.trailingAnchor constraintEqualToAnchor:safeArea.trailingAnchor constant:0.0],
         [_settingsController.view.bottomAnchor constraintEqualToAnchor:safeArea.bottomAnchor constant:-16.0],
@@ -415,7 +631,28 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
 
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
+    [self refreshQuotaCards];
+    [self startLiquidAnimation];
+    if (!_quotaRefreshTimer) {
+        _quotaRefreshTimer = [NSTimer scheduledTimerWithTimeInterval:2.0
+                                                             target:self
+                                                           selector:@selector(refreshQuotaCards)
+                                                           userInfo:nil
+                                                            repeats:YES];
+    }
     [self toggleHUDAfterLaunch];
+}
+
+- (void)viewWillDisappear:(BOOL)animated {
+    [super viewWillDisappear:animated];
+    [_quotaRefreshTimer invalidate];
+    _quotaRefreshTimer = nil;
+    [self stopLiquidAnimation];
+}
+
+- (void)dealloc {
+    [_quotaRefreshTimer invalidate];
+    [_liquidDisplayLink invalidate];
 }
 
 - (void)toggleHUDNotificationReceived:(NSNotification *)notification {
@@ -872,6 +1109,7 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
         if (self->_settingsController) {
             [self->_settingsController refreshAll];
         }
+        [self refreshQuotaCards];
     });
 }
 
@@ -1195,6 +1433,114 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
     [presenter presentViewController:alertController animated:YES completion:nil];
 }
 
+#pragma mark - Home quota cards
+
+- (void)refreshQuotaCards
+{
+    NSMutableDictionary *quota = QuotaLoadDictionary();
+
+    double cellularTotal = [[quota objectForKey:HUDUserDefaultsKeyCellularQuotaTotalBytes] doubleValue];
+    double cellularUsed = [[quota objectForKey:HUDUserDefaultsKeyCellularQuotaUsedBytes] doubleValue];
+    if (cellularTotal > 0) {
+        double remaining = MAX(cellularTotal - cellularUsed, 0.0);
+        [_cellularCard updateLevel:(remaining / cellularTotal)
+                             value:QuotaFormattedBytes(remaining)
+                            detail:[NSString stringWithFormat:@"已用 %@ / 共 %@",
+                                    QuotaFormattedBytes(cellularUsed), QuotaFormattedBytes(cellularTotal)]];
+    } else {
+        [_cellularCard updateLevel:0.0 value:@"未设置" detail:@"点此设置 4G 可用流量"];
+    }
+
+    NSDictionary *profiles = [quota objectForKey:HUDUserDefaultsKeyWifiQuotaProfiles];
+    double wifiTotal = 0.0;
+    double wifiUsed = 0.0;
+    NSInteger wifiCount = 0;
+    if ([profiles isKindOfClass:[NSDictionary class]]) {
+        for (NSString *key in profiles) {
+            NSDictionary *profile = [profiles objectForKey:key];
+            double total = [[profile objectForKey:@"total"] doubleValue];
+            if (total <= 0.0) {
+                continue;
+            }
+            wifiCount++;
+            wifiTotal += total;
+            wifiUsed += [[profile objectForKey:@"used"] doubleValue];
+        }
+    }
+
+    if (wifiTotal > 0) {
+        double remaining = MAX(wifiTotal - wifiUsed, 0.0);
+        [_wifiCard updateLevel:(remaining / wifiTotal)
+                         value:QuotaFormattedBytes(remaining)
+                        detail:[NSString stringWithFormat:@"%ld 个 WiFi · 已用 %@",
+                                (long)wifiCount, QuotaFormattedBytes(wifiUsed)]];
+    } else {
+        [_wifiCard updateLevel:0.0 value:@"未设置" detail:@"点此为 WiFi 设置可用量"];
+    }
+}
+
+- (void)tapCellularCard:(UITapGestureRecognizer *)sender
+{
+    [self presentCellularQuotaEditor];
+}
+
+- (void)tapWiFiCard:(UITapGestureRecognizer *)sender
+{
+    [self presentWiFiQuotaManagement];
+}
+
+- (void)startLiquidAnimation
+{
+    if (!_liquidDisplayLink) {
+        _liquidDisplayLink = [CADisplayLink displayLinkWithTarget:self selector:@selector(stepLiquidAnimation)];
+        _liquidDisplayLink.preferredFramesPerSecond = 30;
+        [_liquidDisplayLink addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSRunLoopCommonModes];
+    }
+
+    if (!_motionManager) {
+        _motionManager = [[CMMotionManager alloc] init];
+    }
+    if (_motionManager.deviceMotionAvailable && !_motionManager.deviceMotionActive) {
+        _motionManager.deviceMotionUpdateInterval = 1.0 / 40.0;
+        __weak typeof(self) weakSelf = self;
+        [_motionManager startDeviceMotionUpdatesToQueue:[NSOperationQueue mainQueue]
+                                           withHandler:^(CMDeviceMotion * _Nullable motion, NSError * _Nullable error) {
+            __strong typeof(weakSelf) strongSelf = weakSelf;
+            if (!strongSelf || !motion) {
+                return;
+            }
+            CMAcceleration acceleration = motion.userAcceleration;
+            CGFloat magnitude = sqrt(acceleration.x * acceleration.x +
+                                     acceleration.y * acceleration.y +
+                                     acceleration.z * acceleration.z);
+            CGFloat energy = MIN(magnitude * 0.9, 1.0);
+            strongSelf->_shakeEnergy = MAX(energy, strongSelf->_shakeEnergy * 0.90);
+            strongSelf->_tiltValue = (CGFloat)motion.gravity.x;
+        }];
+    }
+}
+
+- (void)stopLiquidAnimation
+{
+    [_liquidDisplayLink invalidate];
+    _liquidDisplayLink = nil;
+    if (_motionManager && _motionManager.deviceMotionActive) {
+        [_motionManager stopDeviceMotionUpdates];
+    }
+}
+
+- (void)stepLiquidAnimation
+{
+    CGFloat shake = _shakeEnergy;
+    _cellularCard.shake = shake;
+    _cellularCard.tilt = _tiltValue;
+    [_cellularCard stepAnimation];
+
+    _wifiCard.shake = shake;
+    _wifiCard.tilt = _tiltValue;
+    [_wifiCard stepAnimation];
+}
+
 - (void)reloadModeButtonState
 {
     HUDPresetPosition selectedMode = [self selectedModeForCurrentOrientation];
@@ -1324,7 +1670,7 @@ static NSArray<NSString *> *QuotaKnownWiFiSSIDs(void)
         [_topCenterConstraint setConstant:topConstant];
     } else {
         CGFloat topConstant = isPad ? _gTopButtonConstraintsConstantRegularPad : _gTopButtonConstraintsConstantRegular;
-        [_settingsButton setHidden:NO];
+        [_settingsButton setHidden:YES];
         [_authorLabelBottomConstraint setConstant:_gAuthorLabelBottomConstraintConstantRegular];
         [_topLeftConstraint setConstant:topConstant];
         [_topRightConstraint setConstant:topConstant];

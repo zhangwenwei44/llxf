@@ -21,7 +21,7 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.11.26</string>
+	<string>1.11.27</string>
 	<key>CFBundleSignature</key>
 	<string>????</string>
 	<key>CFBundleURLTypes</key>
@@ -36,13 +36,15 @@
 		</dict>
 	</array>
 	<key>CFBundleVersion</key>
-	<string>2026120810</string>
+	<string>2026120811</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.developer-tools</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>Copyright © 2023-2024 Lessica &amp; Lakr Aream. All Rights Reserved.</string>
 	<key>NSPrincipalClass</key>
 	<string>HUDMainApplication</string>
+	<key>NSMotionUsageDescription</key>
+	<string>用于让流量卡片里的液体跟随手机晃动</string>
 	<key>UIApplicationShortcutItems</key>
 	<array>
 		<dict>
