@@ -84,8 +84,8 @@ open class SPLarkSettingsController: UIViewController {
     override open func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         self.titleLabel.sizeToFit()
-        let titleHeight: CGFloat = self.titleLabel.frame.height
-        let titleY: CGFloat = self.titleLabel.frame.origin.y
+        let titleHeight: CGFloat = self.titleLabel.isHidden ? 0 : self.titleLabel.frame.height
+        let titleY: CGFloat = self.titleLabel.isHidden ? 0 : self.titleLabel.frame.origin.y
         self.collectionView.layout(y: titleY + titleHeight + (self.titleLabel.isHidden ? 0 : 24))
         self.closeButton.layout(bottomX: self.view.frame.width - 19, y: titleY + titleHeight / 2 - self.closeButton.frame.height / 2 - 2)
     }
