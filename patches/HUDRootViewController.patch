@@ -1,5 +1,5 @@
 diff --git a/sources/HUDRootViewController.mm b/sources/HUDRootViewController.mm
-index 7fdddaa..ca9c3d7 100644
+index 7fdddaa..1e8aab3 100644
 --- a/sources/HUDRootViewController.mm
 +++ b/sources/HUDRootViewController.mm
 @@ -118,8 +118,43 @@ static uint8_t HUD_SHOW_UPLOAD_SPEED = 1;
@@ -116,7 +116,7 @@ index 7fdddaa..ca9c3d7 100644
 -    return 100.0;
 +       length of the current speed/quota readout, the font size mode, or the
 +       network name. Held compact so it does not stretch across the screen. */
-+    return 70.0;
++    return 56.0;
  }
  static BOOL shouldUpdateSpeedLabel;
  static uint64_t prevOutputBytes = 0, prevInputBytes = 0;
@@ -219,4 +219,33 @@ index 7fdddaa..ca9c3d7 100644
 +    [_speedLabel setContentHuggingPriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
      [_speedLabel setContentHuggingPriority:UILayoutPriorityDefaultHigh forAxis:UILayoutConstraintAxisVertical];
      [_blurView.contentView addSubview:_speedLabel];
+ 
+@@ -2019,7 +2095,7 @@ static const CACornerMask kCornerMaskAll = kCALayerMinXMinYCorner | kCALayerMaxX
+         [_constraints addObject:_centerXConstraint];
+     }
+ 
+-    _leadingConstraint = [_speedLabel.leadingAnchor constraintEqualToAnchor:_contentView.leadingAnchor constant:10];
++    _leadingConstraint = [_speedLabel.leadingAnchor constraintEqualToAnchor:_contentView.leadingAnchor constant:6];
+     if (selectedMode == HUDPresetPositionTopLeft) {
+         [_constraints addObject:_leadingConstraint];
+     } else if (selectedMode == HUDPresetPositionFree) {
+@@ -2038,7 +2114,7 @@ static const CACornerMask kCornerMaskAll = kCALayerMinXMinYCorner | kCALayerMaxX
+         [_constraints addObject:_leadingConstraint];
+     }
+ 
+-    _trailingConstraint = [_speedLabel.trailingAnchor constraintEqualToAnchor:_contentView.trailingAnchor constant:-10];
++    _trailingConstraint = [_speedLabel.trailingAnchor constraintEqualToAnchor:_contentView.trailingAnchor constant:-6];
+     if (selectedMode == HUDPresetPositionTopRight) {
+         [_constraints addObject:_trailingConstraint];
+     }
+@@ -2048,8 +2124,8 @@ static const CACornerMask kCornerMaskAll = kCALayerMinXMinYCorner | kCALayerMaxX
+ 
+     [_constraints addObjectsFromArray:@[
+         [_blurView.topAnchor constraintEqualToAnchor:_speedLabel.topAnchor constant:-2],
+-        [_blurView.leadingAnchor constraintEqualToAnchor:_speedLabel.leadingAnchor constant:-4],
+-        [_blurView.trailingAnchor constraintEqualToAnchor:_speedLabel.trailingAnchor constant:4],
++        [_blurView.leadingAnchor constraintEqualToAnchor:_speedLabel.leadingAnchor constant:-3],
++        [_blurView.trailingAnchor constraintEqualToAnchor:_speedLabel.trailingAnchor constant:3],
+         [_blurView.bottomAnchor constraintEqualToAnchor:_speedLabel.bottomAnchor constant:2],
+     ]];
  
