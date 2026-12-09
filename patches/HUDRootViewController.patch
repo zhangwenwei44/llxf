@@ -1,5 +1,5 @@
 diff --git a/sources/HUDRootViewController.mm b/sources/HUDRootViewController.mm
-index 7fdddaa..1e8aab3 100644
+index 7fdddaa..dc5bf5f 100644
 --- a/sources/HUDRootViewController.mm
 +++ b/sources/HUDRootViewController.mm
 @@ -118,8 +118,43 @@ static uint8_t HUD_SHOW_UPLOAD_SPEED = 1;
@@ -30,8 +30,8 @@ index 7fdddaa..1e8aab3 100644
 +        case 5: return @[ [UIColor colorWithRed:0.40 green:0.95 blue:0.90 alpha:1.0],
 +                           [UIColor colorWithRed:0.12 green:0.70 blue:0.72 alpha:1.0] ];
 +        case 0:
-+        default: return @[ [UIColor colorWithRed:0.45 green:1.00 blue:0.50 alpha:1.0],
-+                           [UIColor colorWithRed:0.10 green:0.88 blue:0.32 alpha:1.0] ];
++        default: return @[ [UIColor colorWithRed:0.18 green:0.66 blue:0.36 alpha:1.0],
++                           [UIColor colorWithRed:0.05 green:0.46 blue:0.22 alpha:1.0] ];
 +    }
 +}
 +
@@ -108,7 +108,7 @@ index 7fdddaa..1e8aab3 100644
      }
  
      CGContextSaveGState(context);
-@@ -1173,8 +1216,9 @@ static HUDQuotaStore *gQuotaStore = nil;
+@@ -1173,10 +1216,12 @@ static HUDQuotaStore *gQuotaStore = nil;
  static CGFloat HUDFixedCapsuleLabelWidth(void)
  {
      /* Fixed capsule width: the pill size no longer grows or shrinks with the
@@ -119,9 +119,20 @@ index 7fdddaa..1e8aab3 100644
 +    return 56.0;
  }
  static BOOL shouldUpdateSpeedLabel;
++static BOOL hudLastZeroSpeed = NO;
  static uint64_t prevOutputBytes = 0, prevInputBytes = 0;
-@@ -1248,7 +1292,7 @@ static NSAttributedString *formattedAttributedString(BOOL isFocused)
-                 doubled/fuzzy label). */
+ static NSAttributedString *attributedUploadPrefix = nil;
+ static NSAttributedString *attributedDownloadPrefix = nil;
+@@ -1226,6 +1271,7 @@ static NSAttributedString *formattedAttributedString(BOOL isFocused)
+ 
+         BOOL quotaActive = (gQuotaStore != nil && [gQuotaStore activeHasQuota]);
+         BOOL zeroSpeed = (upDiff == 0 && downDiff == 0);
++        hudLastZeroSpeed = zeroSpeed;
+ 
+         if (!SHOW_ALWAYS && !quotaActive && (upDiff < 2 * KILOBYTES && downDiff < 2 * KILOBYTES))
+         {
+@@ -1248,7 +1294,7 @@ static NSAttributedString *formattedAttributedString(BOOL isFocused)
+                doubled/fuzzy label). */
              NSString *usedText = [NSString stringWithFormat:@"已用 %@", formattedQuotaBytes([gQuotaStore activeUsedBytes])];
              [mutableString appendAttributedString:[[NSAttributedString alloc] initWithString:usedText attributes:@{
 -                NSFontAttributeName: [UIFont monospacedDigitSystemFontOfSize:MAX(HUD_FONT_SIZE - 3.0, 6.0) weight:HUD_FONT_WEIGHT],
@@ -129,7 +140,7 @@ index 7fdddaa..1e8aab3 100644
                  NSForegroundColorAttributeName: [UIColor colorWithWhite:0.82 alpha:1.0]
              }]];
              if (isFocused && [gQuotaStore activeHasQuota])
-@@ -1257,7 +1301,7 @@ static NSAttributedString *formattedAttributedString(BOOL isFocused)
+@@ -1257,7 +1303,7 @@ static NSAttributedString *formattedAttributedString(BOOL isFocused)
                  NSString *quotaString = [NSString stringWithFormat:NSLocalizedString(@"可用 %@", @"formattedQuota"),
                                           formattedQuotaBytes([gQuotaStore activeRemainingBytes])];
                  [mutableString appendAttributedString:[[NSAttributedString alloc] initWithString:quotaString attributes:@{
@@ -138,7 +149,7 @@ index 7fdddaa..1e8aab3 100644
                      NSForegroundColorAttributeName: [UIColor colorWithWhite:0.82 alpha:1.0]
                  }]];
              }
-@@ -1309,7 +1353,7 @@ static NSAttributedString *formattedAttributedString(BOOL isFocused)
+@@ -1309,7 +1355,7 @@ static NSAttributedString *formattedAttributedString(BOOL isFocused)
              NSString *quotaString = [NSString stringWithFormat:NSLocalizedString(@"可用 %@", @"formattedQuota"),
                                       formattedQuotaBytes([gQuotaStore activeRemainingBytes])];
              NSAttributedString *quotaLine = [[NSAttributedString alloc] initWithString:quotaString attributes:@{
@@ -147,7 +158,18 @@ index 7fdddaa..1e8aab3 100644
                  NSForegroundColorAttributeName: [UIColor colorWithWhite:0.82 alpha:1.0],
              }];
              [mutableString appendAttributedString:attributedLineSeparator];
-@@ -1481,14 +1525,15 @@ static const CACornerMask kCornerMaskAll = kCALayerMinXMinYCorner | kCALayerMaxX
+@@ -1360,7 +1406,9 @@ static NSAttributedString *formattedDisplayAttributedString(BOOL isFocused)
+     }
+ 
+     tick++;
+-    if ((tick % 3) != 0) {
++    /* Only show the network name when the link is idle (0 KB). While traffic
++       is flowing, keep the capsule on the up/down speed readout. */
++    if ((tick % 3) != 0 || !hudLastZeroSpeed) {
+         return speedString;
+     }
+ 
+@@ -1481,14 +1529,15 @@ static const CACornerMask kCornerMaskAll = kCALayerMinXMinYCorner | kCALayerMaxX
      BOOL usesBitrate = [self usesBitrate];
      HUD_DATA_UNIT = usesBitrate;
  
@@ -168,7 +190,7 @@ index 7fdddaa..1e8aab3 100644
          [_blurView.layer setCornerRadius:2.0];
      } else {
          CGFloat realCustomFontSize = MIN(MAX([self realCustomFontSize], 8), 12);
-@@ -1587,6 +1632,29 @@ static const CACornerMask kCornerMaskAll = kCALayerMinXMinYCorner | kCALayerMaxX
+@@ -1587,6 +1636,29 @@ static const CACornerMask kCornerMaskAll = kCALayerMinXMinYCorner | kCALayerMaxX
      return mode != nil ? [mode boolValue] : NO;
  }
  
@@ -198,7 +220,7 @@ index 7fdddaa..1e8aab3 100644
  - (BOOL)usesRotation
  {
      [self loadUserDefaults:NO];
-@@ -1763,6 +1831,7 @@ static const CACornerMask kCornerMaskAll = kCALayerMinXMinYCorner | kCALayerMaxX
+@@ -1763,6 +1835,7 @@ static const CACornerMask kCornerMaskAll = kCALayerMinXMinYCorner | kCALayerMaxX
      /* The opaque gray backing needs dark ink; on the bright-green portion keep a
         slightly softer dark tone instead of the glaring white text. */
      _speedLabel.textColor = [UIColor colorWithWhite:0.82 alpha:1.0];
@@ -206,7 +228,7 @@ index 7fdddaa..1e8aab3 100644
      [_quotaLiquidView setLevel:fraction animated:YES];
  
      if (_quotaLiquidView.hidden) {
-@@ -1803,6 +1872,13 @@ static const CACornerMask kCornerMaskAll = kCALayerMinXMinYCorner | kCALayerMaxX
+@@ -1803,6 +1876,13 @@ static const CACornerMask kCornerMaskAll = kCALayerMinXMinYCorner | kCALayerMaxX
      _speedLabel.textColor = [UIColor colorWithWhite:0.82 alpha:1.0];
      _speedLabel.font = [UIFont systemFontOfSize:HUD_FONT_SIZE];
      _speedLabel.translatesAutoresizingMaskIntoConstraints = NO;
@@ -220,7 +242,7 @@ index 7fdddaa..1e8aab3 100644
      [_speedLabel setContentHuggingPriority:UILayoutPriorityDefaultHigh forAxis:UILayoutConstraintAxisVertical];
      [_blurView.contentView addSubview:_speedLabel];
  
-@@ -2019,7 +2095,7 @@ static const CACornerMask kCornerMaskAll = kCALayerMinXMinYCorner | kCALayerMaxX
+@@ -2019,7 +2099,7 @@ static const CACornerMask kCornerMaskAll = kCALayerMinXMinYCorner | kCALayerMaxX
          [_constraints addObject:_centerXConstraint];
      }
  
@@ -229,7 +251,7 @@ index 7fdddaa..1e8aab3 100644
      if (selectedMode == HUDPresetPositionTopLeft) {
          [_constraints addObject:_leadingConstraint];
      } else if (selectedMode == HUDPresetPositionFree) {
-@@ -2038,7 +2114,7 @@ static const CACornerMask kCornerMaskAll = kCALayerMinXMinYCorner | kCALayerMaxX
+@@ -2038,7 +2118,7 @@ static const CACornerMask kCornerMaskAll = kCALayerMinXMinYCorner | kCALayerMaxX
          [_constraints addObject:_leadingConstraint];
      }
  
@@ -238,7 +260,7 @@ index 7fdddaa..1e8aab3 100644
      if (selectedMode == HUDPresetPositionTopRight) {
          [_constraints addObject:_trailingConstraint];
      }
-@@ -2048,8 +2124,8 @@ static const CACornerMask kCornerMaskAll = kCALayerMinXMinYCorner | kCALayerMaxX
+@@ -2048,8 +2128,8 @@ static const CACornerMask kCornerMaskAll = kCALayerMinXMinYCorner | kCALayerMaxX
  
      [_constraints addObjectsFromArray:@[
          [_blurView.topAnchor constraintEqualToAnchor:_speedLabel.topAnchor constant:-2],
@@ -248,4 +270,3 @@ index 7fdddaa..1e8aab3 100644
 +        [_blurView.trailingAnchor constraintEqualToAnchor:_speedLabel.trailingAnchor constant:3],
          [_blurView.bottomAnchor constraintEqualToAnchor:_speedLabel.bottomAnchor constant:2],
      ]];
-
