@@ -1,5 +1,5 @@
 diff --git a/sources/RootViewController.mm b/sources/RootViewController.mm
-index b7301bf..d415aa9 100644
+index b7301bf..f90798e 100644
 --- a/sources/RootViewController.mm
 +++ b/sources/RootViewController.mm
 @@ -97,6 +97,42 @@ static NSMutableDictionary *QuotaMutableWiFiProfiles(NSMutableDictionary *dictio
@@ -26,8 +26,8 @@ index b7301bf..d415aa9 100644
 +        case 5: return @[ [UIColor colorWithRed:0.40 green:0.95 blue:0.90 alpha:1.0],
 +                          [UIColor colorWithRed:0.12 green:0.70 blue:0.72 alpha:1.0] ];
 +        case 0:
-+        default: return @[ [UIColor colorWithRed:0.22 green:0.92 blue:0.52 alpha:1.0],
-+                           [UIColor colorWithRed:0.03 green:0.60 blue:0.34 alpha:1.0] ];
++        default: return @[ [UIColor colorWithRed:0.18 green:0.66 blue:0.36 alpha:1.0],
++                           [UIColor colorWithRed:0.05 green:0.46 blue:0.22 alpha:1.0] ];
 +    }
 +}
 +
