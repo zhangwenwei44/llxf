@@ -7,7 +7,7 @@
 #
 set -e
 
-VERSION=${1:-1.11.33}
+VERSION=${1:-1.11.34}
 
 echo "==> Building TrollSpeed with Xcode"
 
