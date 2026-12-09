@@ -248,4 +248,4 @@ index 7fdddaa..1e8aab3 100644
 +        [_blurView.trailingAnchor constraintEqualToAnchor:_speedLabel.trailingAnchor constant:3],
          [_blurView.bottomAnchor constraintEqualToAnchor:_speedLabel.bottomAnchor constant:2],
      ]];
- 
+
