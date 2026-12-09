@@ -19,8 +19,8 @@ jobs:
 
       - name: Apply 1.11.34 source patches
         run: |
-          git apply patches/HUDRootViewController.patch
-          git apply patches/RootViewController.patch
+          patch -f -p1 --fuzz=3 < patches/HUDRootViewController.patch
+          patch -f -p1 --fuzz=3 < patches/RootViewController.patch
 
       - name: Show Xcode version
         run: xcodebuild -version
