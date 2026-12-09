@@ -138,8 +138,8 @@ enum HUDAppearance {
                          UIColor(red: 0.92, green: 0.20, blue: 0.38, alpha: 1.0))
         case 5: return (UIColor(red: 0.40, green: 0.95, blue: 0.90, alpha: 1.0),
                          UIColor(red: 0.12, green: 0.70, blue: 0.72, alpha: 1.0))
-        default: return (UIColor(red: 0.22, green: 0.92, blue: 0.52, alpha: 1.0),
-                          UIColor(red: 0.03, green: 0.60, blue: 0.34, alpha: 1.0))
+        default: return (UIColor(red: 0.18, green: 0.66, blue: 0.36, alpha: 1.0),
+                          UIColor(red: 0.05, green: 0.46, blue: 0.22, alpha: 1.0))
         }
     }
 }
